@@ -29,7 +29,7 @@ export function SectionNav({ className }: { className?: string }) {
             href={link.href}
             aria-current={active ? "page" : undefined}
             className={cn(
-              "relative flex h-10 items-center text-sm font-medium transition-colors",
+              "relative flex h-10 items-center text-sm font-medium transition-all active:opacity-60",
               active
                 ? "text-foreground"
                 : "text-muted-foreground hover:text-foreground",

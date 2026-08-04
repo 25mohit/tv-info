@@ -23,7 +23,7 @@ export function PersonCard({
     <Link
       href={`/person/${person.slug}`}
       className={cn(
-        "group block space-y-2 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        "group block space-y-2 rounded-lg outline-none transition-transform duration-150 focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.97]",
         className,
       )}
     >

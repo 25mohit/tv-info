@@ -2,6 +2,8 @@ import Link from "next/link";
 import { Tv } from "lucide-react";
 import { cacheLife } from "next/cache";
 
+import { ThemeSwitcher } from "@/components/layout/theme-switcher";
+
 const FOOTER_LINKS = [
   { href: "/series", label: "All series" },
   { href: "/genres", label: "Genres" },
@@ -51,18 +53,21 @@ export async function SiteFooter() {
             © {new Date().getFullYear()} tvinfo.space — made for people who
             never stop at one episode
           </p>
-          <p>
-            Data from{" "}
-            <a
-              href="https://www.tvmaze.com"
-              rel="noreferrer"
-              target="_blank"
-              className="underline underline-offset-2 hover:text-foreground"
-            >
-              TVmaze
-            </a>{" "}
-            (CC BY-SA)
-          </p>
+          <div className="flex items-center gap-4">
+            <p>
+              Data from{" "}
+              <a
+                href="https://www.tvmaze.com"
+                rel="noreferrer"
+                target="_blank"
+                className="underline underline-offset-2 hover:text-foreground"
+              >
+                TVmaze
+              </a>{" "}
+              (CC BY-SA)
+            </p>
+            <ThemeSwitcher />
+          </div>
         </div>
       </div>
     </footer>

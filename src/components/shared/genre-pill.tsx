@@ -8,7 +8,7 @@ export function GenrePill({ genre }: { genre: Genre }) {
     <Badge variant="secondary" asChild>
       <Link
         href={`/genre/${genre.slug}`}
-        className="transition-colors hover:bg-primary hover:text-primary-foreground"
+        className="hover:bg-primary hover:text-primary-foreground active:scale-90"
       >
         {genre.name}
       </Link>

@@ -113,7 +113,10 @@ export default async function SeasonPage({
             <Badge
               key={s.id}
               variant={s.number === season.number ? "default" : "secondary"}
-              className={cn(s.number !== season.number && "hover:bg-accent")}
+              className={cn(
+                "active:scale-90",
+                s.number !== season.number && "hover:bg-accent",
+              )}
               asChild
             >
               <Link

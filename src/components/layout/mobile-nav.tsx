@@ -48,6 +48,14 @@ export function MobileNav() {
               <Link href={link.href}>{link.label}</Link>
             </Button>
           ))}
+          <Button
+            variant="ghost"
+            className="justify-start text-base"
+            asChild
+            onClick={() => setOpen(false)}
+          >
+            <Link href="/watchlist">Watchlist</Link>
+          </Button>
           <Button className="mt-4" asChild onClick={() => setOpen(false)}>
             <Link href="/login">Sign in</Link>
           </Button>

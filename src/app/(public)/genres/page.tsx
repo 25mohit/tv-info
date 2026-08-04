@@ -49,7 +49,7 @@ export default async function GenresPage() {
           <li key={genre.slug}>
             <Link
               href={`/genre/${genre.slug}`}
-              className="group relative flex h-32 items-end overflow-hidden rounded-xl border outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="group relative flex h-32 items-end overflow-hidden rounded-xl border outline-none transition-transform duration-150 focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.98]"
             >
               {genre.backdrop ? (
                 <Image

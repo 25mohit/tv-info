@@ -16,7 +16,7 @@ function FilmographyRow({ entry }: { entry: FilmographyEntry }) {
   return (
     <Link
       href={`/series/${entry.series.slug}`}
-      className="group flex items-center gap-4 rounded-lg px-2 py-2.5 transition-colors hover:bg-accent/50 sm:px-3"
+      className="group flex items-center gap-4 rounded-lg px-2 py-2.5 transition-all duration-150 hover:bg-accent/50 active:scale-[0.995] active:bg-accent sm:px-3"
     >
       <PosterImage
         src={entry.series.posterUrl}

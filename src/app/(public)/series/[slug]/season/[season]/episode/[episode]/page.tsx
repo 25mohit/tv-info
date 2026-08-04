@@ -71,7 +71,7 @@ function NeighborCard({
       href={`/series/${seriesSlug}/season/${episode.seasonNumber}/episode/${episode.number}`}
       rel={direction}
       className={cn(
-        "group flex items-center gap-3 rounded-xl border bg-card p-3 transition-colors hover:border-primary/50",
+        "group flex items-center gap-3 rounded-xl border bg-card p-3 transition-all duration-150 hover:border-primary/50 active:scale-[0.98]",
         isNext && "sm:flex-row-reverse sm:text-right",
       )}
     >
