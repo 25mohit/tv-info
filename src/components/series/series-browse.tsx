@@ -1,10 +1,10 @@
 import { FilterBar } from "@/components/series/filter-bar";
-import { SeriesGrid } from "@/components/series/series-grid";
+import { ProgressiveCatalogGrid } from "@/components/catalog/progressive-catalog-grid";
 import { EmptyState } from "@/components/shared/empty-state";
-import { Pagination } from "@/components/shared/pagination";
 import { listSeries } from "@/lib/data";
 import type {
   Genre,
+  CatalogClassificationOptions,
   ListSeriesParams,
   SeriesSort,
   SeriesStatus,
@@ -22,11 +22,11 @@ const SORTS: SeriesSort[] = ["popular", "title", "newest", "rating"];
 
 interface SeriesBrowseProps {
   searchParams: BrowseSearchParams;
-  basePath: string;
   /** Genre select options; omit when the genre is fixed by the route. */
   genres?: Genre[];
   /** Locks results to one genre (used by /genre/[slug]). */
   fixedGenre?: string;
+  classification: CatalogClassificationOptions;
 }
 
 /**
@@ -35,53 +35,52 @@ interface SeriesBrowseProps {
  */
 export async function SeriesBrowse({
   searchParams,
-  basePath,
   genres,
   fixedGenre,
+  classification,
 }: SeriesBrowseProps) {
   const sp = await searchParams;
 
   const rawStatus = first(sp.status);
   const rawSort = first(sp.sort);
   const rawGenre = fixedGenre ?? first(sp.genre);
-  const rawPage = Number.parseInt(first(sp.page) ?? "1", 10);
 
   const params: ListSeriesParams = {
     genre: rawGenre,
     status: STATUSES.includes(rawStatus as SeriesStatus)
       ? (rawStatus as SeriesStatus)
       : undefined,
+    originCountry: first(sp.country),
+    language: first(sp.language),
+    industry: first(sp.industry),
     sort: SORTS.includes(rawSort as SeriesSort)
       ? (rawSort as SeriesSort)
       : "popular",
-    page: Number.isNaN(rawPage) ? 1 : rawPage,
+    page: 1,
+    pageSize: 36,
   };
 
   const result = await listSeries(params);
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <FilterBar genres={fixedGenre ? undefined : genres} />
-        <p className="text-sm text-muted-foreground" role="status">
-          {result.total} series
-        </p>
-      </div>
+      <FilterBar genres={fixedGenre ? undefined : genres} classification={classification} />
 
       {result.items.length > 0 ? (
-        <>
-          <SeriesGrid series={result.items} />
-          <Pagination
-            page={result.page}
-            totalPages={result.totalPages}
-            basePath={basePath}
-            params={{
-              genre: fixedGenre ? undefined : rawGenre,
-              status: first(sp.status),
-              sort: first(sp.sort),
-            }}
-          />
-        </>
+        <ProgressiveCatalogGrid
+          key={JSON.stringify(params)}
+          kind="series"
+          initialItems={result.items}
+          initialHasMore={result.page < result.totalPages}
+          params={{
+            genre: rawGenre,
+            status: rawStatus,
+            country: first(sp.country),
+            language: first(sp.language),
+            industry: first(sp.industry),
+            sort: rawSort,
+          }}
+        />
       ) : (
         <EmptyState
           title="No series match those filters"

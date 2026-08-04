@@ -3,6 +3,12 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 
 import { PersonCard } from "@/components/person/person-card";
+import { ContentCard } from "@/components/home/content-card";
+import { ContinueWatching } from "@/components/home/continue-watching";
+import { CuratedCollections } from "@/components/home/curated-collections";
+import { PopularPlatforms } from "@/components/home/popular-platforms";
+import { TrendingSection } from "@/components/home/trending-section";
+import { UpcomingReleases } from "@/components/home/upcoming-releases";
 import { SeriesCard } from "@/components/series/series-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -12,16 +18,27 @@ import { RatingBadge } from "@/components/shared/rating-badge";
 import { Section } from "@/components/shared/section";
 import {
   getFeaturedSeries,
+  getHomepageCollections,
+  getPopularMovies,
+  getPopularPlatforms,
+  getTrendingContent,
   getNotablePeople,
   getRecentSeries,
+  getUpcomingReleases,
   listGenres,
 } from "@/lib/data";
 import { seasonLabel, yearRange } from "@/lib/format";
+import { seriesUrl } from "@/lib/entity-url";
 
 export default async function HomePage() {
-  const [featured, recent, notablePeople, genres] = await Promise.all([
+  const [featured, trending, popularMovies, recent, upcoming, platforms, collections, notablePeople, genres] = await Promise.all([
     getFeaturedSeries(),
+    getTrendingContent(18),
+    getPopularMovies(12),
     getRecentSeries(12),
+    getUpcomingReleases(12),
+    getPopularPlatforms(8),
+    getHomepageCollections(),
     getNotablePeople(12),
     listGenres(),
   ]);
@@ -65,7 +82,7 @@ export default async function HomePage() {
             </p>
             <div className="flex flex-wrap gap-3 pt-2">
               <Button size="lg" asChild>
-                <Link href={`/series/${hero.slug}`}>
+                <Link href={seriesUrl(hero)}>
                   Explore {hero.title}
                   <ArrowRight className="size-4" aria-hidden />
                 </Link>
@@ -79,6 +96,14 @@ export default async function HomePage() {
       ) : null}
 
       <div className="container-page space-y-12">
+        <TrendingSection items={trending} />
+
+        <ContinueWatching />
+
+        {popularMovies.length ? <Section title="Popular movies" href="/movies"><Rail label="Popular movies">{popularMovies.map((movie) => <ContentCard key={movie.id} item={movie} />)}</Rail></Section> : null}
+
+        <CuratedCollections collections={collections} />
+
         <Section title="Top rated" href="/series">
           <Rail label="Top rated series">
             {featured.map((series) => (
@@ -94,6 +119,10 @@ export default async function HomePage() {
             ))}
           </Rail>
         </Section>
+
+        <UpcomingReleases items={upcoming} />
+
+        <PopularPlatforms groups={platforms} />
 
         <Section
           title="One person, many shows"

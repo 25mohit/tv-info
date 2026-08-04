@@ -6,7 +6,7 @@ import {
   type BrowseSearchParams,
 } from "@/components/series/series-browse";
 import { CardGridSkeleton } from "@/components/shared/skeletons";
-import { listGenres } from "@/lib/data";
+import { getCatalogClassificationOptions, listGenres } from "@/lib/data";
 
 export const metadata: Metadata = {
   title: "TV Series",
@@ -19,7 +19,7 @@ export default async function SeriesPage({
 }: {
   searchParams: BrowseSearchParams;
 }) {
-  const genres = await listGenres();
+  const [genres, classification] = await Promise.all([listGenres(), getCatalogClassificationOptions("series")]);
 
   return (
     <div className="container-page space-y-8 py-10">
@@ -32,11 +32,11 @@ export default async function SeriesPage({
         </p>
       </header>
 
-      <Suspense fallback={<CardGridSkeleton count={18} />}>
+      <Suspense fallback={<CardGridSkeleton count={36} />}>
         <SeriesBrowse
           searchParams={searchParams}
-          basePath="/series"
           genres={genres}
+          classification={classification}
         />
       </Suspense>
     </div>

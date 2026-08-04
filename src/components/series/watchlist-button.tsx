@@ -26,6 +26,7 @@ export function WatchlistButton({ series }: { series: Series }) {
   const summary = {
     seriesId: series.id,
     slug: series.slug,
+    publicId: series.publicId,
     title: series.title,
     posterUrl: series.posterUrl,
   };

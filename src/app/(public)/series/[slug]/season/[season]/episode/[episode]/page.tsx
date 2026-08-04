@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
 
 import { Breadcrumbs } from "@/components/shared/breadcrumbs";
@@ -12,15 +12,18 @@ import {
   getAllEpisodeParams,
   getEpisode,
   getSeasonWithEpisodes,
+  getSeriesByPublicId,
   getSeriesBySlug,
 } from "@/lib/data";
-import type { Episode } from "@/lib/data/types";
+import type { Episode, Series } from "@/lib/data/types";
+import { episodeUrl, seasonUrl, seriesUrl } from "@/lib/entity-url";
 import { episodeCode, formatDate, formatRuntime } from "@/lib/format";
 import { breadcrumbJsonLd, episodeJsonLd } from "@/lib/seo";
 import { cn } from "@/lib/utils";
 
 interface EpisodeRouteParams {
   slug: string;
+  publicId?: string;
   season: string;
   episode: string;
 }
@@ -39,14 +42,14 @@ export async function generateMetadata({
 }: {
   params: Promise<EpisodeRouteParams>;
 }): Promise<Metadata> {
-  const { slug, season, episode } = await params;
+  const { slug, publicId, season, episode } = await params;
   const s = parsePositiveInt(season);
   const e = parsePositiveInt(episode);
   if (s === null || e === null) return {};
-  const [series, data] = await Promise.all([
-    getSeriesBySlug(slug),
-    getEpisode(slug, s, e),
-  ]);
+  const series = publicId
+    ? await getSeriesByPublicId(publicId)
+    : await getSeriesBySlug(slug);
+  const data = series ? await getEpisode(series.id, s, e) : null;
   if (!series || !data) return {};
   return {
     title: `${data.episode.title} (${series.title} ${episodeCode(s, e)})`,
@@ -59,16 +62,16 @@ export async function generateMetadata({
 function NeighborCard({
   episode,
   direction,
-  seriesSlug,
+  series,
 }: {
   episode: Episode;
   direction: "prev" | "next";
-  seriesSlug: string;
+  series: Pick<Series, "slug" | "publicId">;
 }) {
   const isNext = direction === "next";
   return (
     <Link
-      href={`/series/${seriesSlug}/season/${episode.seasonNumber}/episode/${episode.number}`}
+      href={episodeUrl(series, episode.seasonNumber, episode.number)}
       rel={direction}
       className={cn(
         "group flex items-center gap-3 rounded-xl border bg-card p-3 transition-all duration-150 hover:border-primary/50 active:scale-[0.98]",
@@ -105,17 +108,22 @@ export default async function EpisodePage({
 }: {
   params: Promise<EpisodeRouteParams>;
 }) {
-  const { slug, season: rawSeason, episode: rawEpisode } = await params;
+  const { slug, publicId, season: rawSeason, episode: rawEpisode } = await params;
   const seasonNumber = parsePositiveInt(rawSeason);
   const episodeNumber = parsePositiveInt(rawEpisode);
   if (seasonNumber === null || episodeNumber === null) notFound();
 
-  const series = await getSeriesBySlug(slug);
+  const series = publicId
+    ? await getSeriesByPublicId(publicId)
+    : await getSeriesBySlug(slug);
   if (!series) notFound();
+  if (!publicId || slug !== series.slug) {
+    redirect(episodeUrl(series, seasonNumber, episodeNumber));
+  }
 
   const [data, seasonData] = await Promise.all([
-    getEpisode(slug, seasonNumber, episodeNumber),
-    getSeasonWithEpisodes(slug, seasonNumber),
+    getEpisode(series.id, seasonNumber, episodeNumber),
+    getSeasonWithEpisodes(series.id, seasonNumber),
   ]);
   if (!data) notFound();
   const { episode, prev, next } = data;
@@ -123,10 +131,10 @@ export default async function EpisodePage({
 
   const crumbs = [
     { label: "Series", href: "/series" },
-    { label: series.title, href: `/series/${series.slug}` },
+    { label: series.title, href: seriesUrl(series) },
     {
       label: `Season ${episode.seasonNumber}`,
-      href: `/series/${series.slug}/season/${episode.seasonNumber}`,
+      href: seasonUrl(series, episode.seasonNumber),
     },
     { label: `Episode ${episode.number}` },
   ];
@@ -153,7 +161,7 @@ export default async function EpisodePage({
           <header className="space-y-2">
             <p className="text-sm text-muted-foreground">
               <Link
-                href={`/series/${series.slug}`}
+                href={seriesUrl(series)}
                 className="font-medium text-foreground transition-colors hover:text-primary"
               >
                 {series.title}
@@ -195,7 +203,7 @@ export default async function EpisodePage({
                 <NeighborCard
                   episode={prev}
                   direction="prev"
-                  seriesSlug={series.slug}
+                  series={series}
                 />
               ) : (
                 <span className="hidden sm:block" />
@@ -204,7 +212,7 @@ export default async function EpisodePage({
                 <NeighborCard
                   episode={next}
                   direction="next"
-                  seriesSlug={series.slug}
+                  series={series}
                 />
               ) : null}
             </nav>
@@ -224,7 +232,7 @@ export default async function EpisodePage({
               <div className="min-w-0">
                 <p className="text-xs text-muted-foreground">Part of</p>
                 <Link
-                  href={`/series/${series.slug}`}
+                  href={seriesUrl(series)}
                   className="font-heading font-semibold leading-snug transition-colors hover:text-primary"
                 >
                   {series.title}
@@ -251,7 +259,7 @@ export default async function EpisodePage({
                   Season {episode.seasonNumber}
                 </h2>
                 <Link
-                  href={`/series/${series.slug}/season/${episode.seasonNumber}`}
+                  href={seasonUrl(series, episode.seasonNumber)}
                   className="inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-primary"
                 >
                   View all
@@ -264,7 +272,7 @@ export default async function EpisodePage({
                   return (
                     <li key={e.id}>
                       <Link
-                        href={`/series/${series.slug}/season/${e.seasonNumber}/episode/${e.number}`}
+                        href={episodeUrl(series, e.seasonNumber, e.number)}
                         aria-current={isCurrent ? "page" : undefined}
                         className={cn(
                           "flex items-baseline gap-3 rounded-md px-2 py-1.5 transition-colors",

@@ -19,15 +19,19 @@ import {
   type WatchlistEntry,
   type WatchStatus,
 } from "@/hooks/use-watchlist";
+import { seriesUrl } from "@/lib/entity-url";
 
 const STATUS_ORDER: WatchStatus[] = ["watching", "planned", "completed"];
 
 function WatchlistRow({ entry }: { entry: WatchlistEntry }) {
+  const href = entry.publicId
+    ? seriesUrl({ slug: entry.slug, publicId: entry.publicId })
+    : `/series/${entry.slug}`;
   const { setStatus, remove } = useWatchlist();
 
   return (
     <li className="flex items-center gap-4 py-3">
-      <Link href={`/series/${entry.slug}`} className="shrink-0">
+      <Link href={href} className="shrink-0">
         <PosterImage
           src={entry.posterUrl}
           alt={`${entry.title} poster`}
@@ -36,7 +40,7 @@ function WatchlistRow({ entry }: { entry: WatchlistEntry }) {
         />
       </Link>
       <Link
-        href={`/series/${entry.slug}`}
+        href={href}
         className="min-w-0 flex-1 font-medium leading-snug hover:text-primary"
       >
         {entry.title}
@@ -79,7 +83,7 @@ export function WatchlistView() {
       <EmptyState
         icon={BookmarkPlus}
         title="Your watchlist is empty"
-        description="Open any series and hit “Add to watchlist” — your list is saved on this device for now, and will sync to your account once sign-in launches."
+        description="Open any series and choose “Add to watchlist.” Guest entries stay on this device and sync automatically when you sign in."
       >
         <Button asChild>
           <Link href="/series">Browse series</Link>

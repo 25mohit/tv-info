@@ -14,7 +14,7 @@ export async function AuthShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="container-page py-10 lg:py-16">
-      <div className="mx-auto grid max-w-5xl overflow-hidden rounded-2xl border bg-card lg:grid-cols-[1.1fr_1fr]">
+      <div className="grid w-full overflow-hidden rounded-2xl border bg-card lg:grid-cols-[1.1fr_1fr]">
         <div className="relative hidden lg:block">
           {visual?.backdropUrl ? (
             <Image

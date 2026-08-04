@@ -3,6 +3,7 @@ import Image from "next/image";
 import { User } from "lucide-react";
 
 import type { Person } from "@/lib/data/types";
+import { personUrl } from "@/lib/entity-url";
 import { cn } from "@/lib/utils";
 
 interface PersonCardProps {
@@ -21,7 +22,7 @@ export function PersonCard({
 }: PersonCardProps) {
   return (
     <Link
-      href={`/person/${person.slug}`}
+      href={personUrl(person)}
       className={cn(
         "group block space-y-2 rounded-lg outline-none transition-transform duration-150 focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.97]",
         className,

@@ -36,42 +36,69 @@ export function Pagination({
   return (
     <nav
       aria-label="Pagination"
-      className="flex items-center justify-center gap-4 pt-4"
+      className="flex items-center justify-center gap-2 pt-6 sm:gap-3"
     >
-      <Button variant="outline" size="sm" disabled={page <= 1} asChild={page > 1}>
-        {page > 1 ? (
-          <Link href={pageHref(basePath, params, page - 1)} rel="prev">
+      {page > 1 ? (
+        <Button
+          variant="outline"
+          size="sm"
+          className="min-w-9 rounded-lg sm:min-w-24"
+          asChild
+        >
+          <Link
+            href={pageHref(basePath, params, page - 1)}
+            rel="prev"
+            aria-label="Previous page"
+          >
             <ChevronLeft className="size-4" aria-hidden />
-            Previous
+            <span className="hidden sm:inline">Previous</span>
           </Link>
-        ) : (
-          <span>
-            <ChevronLeft className="size-4" aria-hidden />
-            Previous
-          </span>
-        )}
-      </Button>
-      <span className="text-sm text-muted-foreground">
-        Page {page} of {totalPages}
+        </Button>
+      ) : (
+        <Button
+          variant="outline"
+          size="sm"
+          className="min-w-9 rounded-lg sm:min-w-24"
+          disabled
+          aria-label="Previous page"
+        >
+          <ChevronLeft className="size-4" aria-hidden />
+          <span className="hidden sm:inline">Previous</span>
+        </Button>
+      )}
+
+      <span className="min-w-24 rounded-lg bg-muted/40 px-3 py-2 text-center text-sm font-medium text-muted-foreground tabular-nums">
+        Page {page}
       </span>
-      <Button
-        variant="outline"
-        size="sm"
-        disabled={page >= totalPages}
-        asChild={page < totalPages}
-      >
-        {page < totalPages ? (
-          <Link href={pageHref(basePath, params, page + 1)} rel="next">
-            Next
+
+      {page < totalPages ? (
+        <Button
+          variant="outline"
+          size="sm"
+          className="min-w-9 rounded-lg sm:min-w-24"
+          asChild
+        >
+          <Link
+            href={pageHref(basePath, params, page + 1)}
+            rel="next"
+            aria-label="Next page"
+          >
+            <span className="hidden sm:inline">Next</span>
             <ChevronRight className="size-4" aria-hidden />
           </Link>
-        ) : (
-          <span>
-            Next
-            <ChevronRight className="size-4" aria-hidden />
-          </span>
-        )}
-      </Button>
+        </Button>
+      ) : (
+        <Button
+          variant="outline"
+          size="sm"
+          className="min-w-9 rounded-lg sm:min-w-24"
+          disabled
+          aria-label="Next page"
+        >
+          <span className="hidden sm:inline">Next</span>
+          <ChevronRight className="size-4" aria-hidden />
+        </Button>
+      )}
     </nav>
   );
 }

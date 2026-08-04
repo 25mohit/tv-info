@@ -6,11 +6,14 @@ import { ThemeSwitcher } from "@/components/layout/theme-switcher";
 
 const FOOTER_LINKS = [
   { href: "/series", label: "All series" },
+  { href: "/movies", label: "Movies" },
   { href: "/genres", label: "Genres" },
   { href: "/people", label: "People" },
   { href: "/search", label: "Search" },
   { href: "/watchlist", label: "Watchlist" },
   { href: "/login", label: "Sign in" },
+  { href: "/terms", label: "Terms" },
+  { href: "/privacy", label: "Privacy" },
 ];
 
 export async function SiteFooter() {

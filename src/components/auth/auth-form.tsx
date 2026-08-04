@@ -2,11 +2,13 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Info } from "lucide-react";
+import { AlertCircle, LoaderCircle } from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { signIn, signUp } from "@/lib/auth-client";
 
 interface AuthFormProps {
   mode: "login" | "register";
@@ -59,8 +61,40 @@ function GoogleIcon() {
  * flow arrives with the backend (Better Auth) without changing this markup.
  */
 export function AuthForm({ mode }: AuthFormProps) {
-  const [submitted, setSubmitted] = useState(false);
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
   const copy = COPY[mode];
+  const callbackURL = searchParams.get("callbackUrl") || "/watchlist";
+
+  async function handleCredentials(formData: FormData) {
+    if (mode === "register" && !acceptedTerms) {
+      setError("Please accept the Terms and Privacy Policy to continue.");
+      return;
+    }
+    setPending(true);
+    setError(null);
+    const email = String(formData.get("email") ?? "");
+    const password = String(formData.get("password") ?? "");
+    const result =
+      mode === "login"
+        ? await signIn.email({ email, password })
+        : await signUp.email({
+            email,
+            password,
+            name: String(formData.get("name") ?? ""),
+          });
+
+    if (result.error) {
+      setError(result.error.message || "Unable to continue. Please try again.");
+      setPending(false);
+      return;
+    }
+    router.push(callbackURL);
+    router.refresh();
+  }
 
   return (
     <div className="w-full max-w-sm space-y-6">
@@ -75,7 +109,19 @@ export function AuthForm({ mode }: AuthFormProps) {
         type="button"
         variant="outline"
         className="w-full"
-        onClick={() => setSubmitted(true)}
+        disabled={pending || (mode === "register" && !acceptedTerms)}
+        onClick={async () => {
+          setPending(true);
+          setError(null);
+          const result = await signIn.social({ provider: "google", callbackURL });
+          if (result?.error) {
+            setError(
+              result.error.message ||
+                "Google sign-in is not configured for this environment.",
+            );
+            setPending(false);
+          }
+        }}
       >
         <GoogleIcon />
         Continue with Google
@@ -94,7 +140,7 @@ export function AuthForm({ mode }: AuthFormProps) {
         className="space-y-4"
         onSubmit={(e) => {
           e.preventDefault();
-          setSubmitted(true);
+          void handleCredentials(new FormData(e.currentTarget));
         }}
       >
         {mode === "register" ? (
@@ -121,6 +167,38 @@ export function AuthForm({ mode }: AuthFormProps) {
             placeholder="you@example.com"
           />
         </div>
+
+        {mode === "register" ? (
+          <label className="flex cursor-pointer items-start gap-2.5 py-1 text-xs leading-relaxed">
+            <input
+              type="checkbox"
+              name="terms"
+              required
+              checked={acceptedTerms}
+              onChange={(event) => setAcceptedTerms(event.target.checked)}
+              className="mt-0.5 size-4 shrink-0 accent-primary"
+            />
+            <span className="text-muted-foreground">
+              I agree to the{" "}
+              <Link
+                href="/terms"
+                target="_blank"
+                className="font-medium text-foreground underline underline-offset-3 hover:text-primary"
+              >
+                Terms and Conditions
+              </Link>{" "}
+              and acknowledge the{" "}
+              <Link
+                href="/privacy"
+                target="_blank"
+                className="font-medium text-foreground underline underline-offset-3 hover:text-primary"
+              >
+                Privacy Policy
+              </Link>
+              .
+            </span>
+          </label>
+        ) : null}
         <div className="space-y-2">
           <Label htmlFor="password">Password</Label>
           <Input
@@ -136,19 +214,23 @@ export function AuthForm({ mode }: AuthFormProps) {
           />
         </div>
 
-        {submitted ? (
+        {error ? (
           <p
-            role="status"
-            className="flex items-start gap-2 rounded-lg border border-primary/30 bg-primary/10 p-3 text-sm"
+            role="alert"
+            className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"
           >
-            <Info className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
-            Accounts are coming soon — sign-in launches together with the
-            tvinfo backend. Your watchlist already works on this device.
+            <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />
+            {error}
           </p>
         ) : null}
 
-        <Button type="submit" className="w-full">
-          {copy.submit}
+        <Button
+          type="submit"
+          className="w-full"
+          disabled={pending || (mode === "register" && !acceptedTerms)}
+        >
+          {pending ? <LoaderCircle className="size-4 animate-spin" aria-hidden /> : null}
+          {pending ? "Please wait…" : copy.submit}
         </Button>
       </form>
 

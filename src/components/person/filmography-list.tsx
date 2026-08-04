@@ -3,6 +3,7 @@ import Link from "next/link";
 import { PosterImage } from "@/components/shared/poster-image";
 import { RatingBadge } from "@/components/shared/rating-badge";
 import type { FilmographyEntry } from "@/lib/data/types";
+import { seriesUrl } from "@/lib/entity-url";
 import { yearRange } from "@/lib/format";
 
 function FilmographyRow({ entry }: { entry: FilmographyEntry }) {
@@ -15,7 +16,7 @@ function FilmographyRow({ entry }: { entry: FilmographyEntry }) {
 
   return (
     <Link
-      href={`/series/${entry.series.slug}`}
+      href={seriesUrl(entry.series)}
       className="group flex items-center gap-4 rounded-lg px-2 py-2.5 transition-all duration-150 hover:bg-accent/50 active:scale-[0.995] active:bg-accent sm:px-3"
     >
       <PosterImage

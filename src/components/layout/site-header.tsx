@@ -2,11 +2,14 @@ import Link from "next/link";
 import { Bookmark, Tv } from "lucide-react";
 
 import { MobileNav } from "@/components/layout/mobile-nav";
+import { AccountMenu } from "@/components/auth/account-menu";
 import { SectionNav } from "@/components/layout/nav-links";
 import { SearchCommand } from "@/components/search/search-command";
 import { Button } from "@/components/ui/button";
+import { getTrendingContent } from "@/lib/data";
 
-export function SiteHeader() {
+export async function SiteHeader() {
+  const searchSuggestions = await getTrendingContent(18);
   return (
     <header className="sticky top-0 z-50 border-b bg-background/90 backdrop-blur supports-backdrop-filter:bg-background/70">
       {/* Brand accent line */}
@@ -30,7 +33,7 @@ export function SiteHeader() {
         </Link>
 
         <div className="flex justify-end sm:justify-center">
-          <SearchCommand />
+          <SearchCommand initialSuggestions={searchSuggestions} />
         </div>
 
         <div className="flex items-center gap-1.5">
@@ -45,9 +48,7 @@ export function SiteHeader() {
               Watchlist
             </Link>
           </Button>
-          <Button size="sm" className="hidden sm:inline-flex" asChild>
-            <Link href="/login">Sign in</Link>
-          </Button>
+          <AccountMenu />
           <MobileNav />
         </div>
       </div>

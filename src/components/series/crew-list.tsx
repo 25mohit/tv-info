@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import type { CrewMember } from "@/lib/data/types";
+import { personUrl } from "@/lib/entity-url";
 
 const JOB_LABELS: Record<string, { one: string; many: string }> = {
   Creator: { one: "Created by", many: "Created by" },
@@ -44,7 +45,7 @@ export function CrewList({ crew }: { crew: CrewMember[] }) {
               {people.map((person, i) => (
                 <span key={person.id} className="flex items-baseline gap-x-2">
                   <Link
-                    href={`/person/${person.slug}`}
+                    href={personUrl(person)}
                     className="font-medium underline-offset-4 transition-colors hover:text-primary hover:underline"
                   >
                     {person.name}

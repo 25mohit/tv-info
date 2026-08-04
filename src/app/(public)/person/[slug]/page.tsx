@@ -1,15 +1,28 @@
 import type { Metadata } from "next";
 import Image from "next/image";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { User } from "lucide-react";
 
 import { FilmographyList } from "@/components/person/filmography-list";
 import { Badge } from "@/components/ui/badge";
 import { Breadcrumbs } from "@/components/shared/breadcrumbs";
 import { JsonLd } from "@/components/shared/json-ld";
-import { getAllPersonSlugs, getFilmography, getPersonBySlug } from "@/lib/data";
+import { EntityEngagement } from "@/components/shared/entity-engagement";
+import {
+  getAllPersonSlugs,
+  getFilmography,
+  getPersonByPublicId,
+  getPersonBySlug,
+} from "@/lib/data";
+import { personUrl } from "@/lib/entity-url";
 import { formatDate } from "@/lib/format";
 import { personJsonLd } from "@/lib/seo";
+
+type PersonRouteParams = { slug: string; publicId?: string };
+
+async function resolvePerson({ slug, publicId }: PersonRouteParams) {
+  return publicId ? getPersonByPublicId(publicId) : getPersonBySlug(slug);
+}
 
 export async function generateStaticParams() {
   const slugs = await getAllPersonSlugs();
@@ -19,10 +32,9 @@ export async function generateStaticParams() {
 export async function generateMetadata({
   params,
 }: {
-  params: Promise<{ slug: string }>;
+  params: Promise<PersonRouteParams>;
 }): Promise<Metadata> {
-  const { slug } = await params;
-  const person = await getPersonBySlug(slug);
+  const person = await resolvePerson(await params);
   if (!person) return {};
   return {
     title: person.name,
@@ -37,11 +49,14 @@ export async function generateMetadata({
 export default async function PersonPage({
   params,
 }: {
-  params: Promise<{ slug: string }>;
+  params: Promise<PersonRouteParams>;
 }) {
-  const { slug } = await params;
-  const person = await getPersonBySlug(slug);
+  const routeParams = await params;
+  const person = await resolvePerson(routeParams);
   if (!person) notFound();
+  if (!routeParams.publicId || routeParams.slug !== person.slug) {
+    redirect(personUrl(person));
+  }
 
   const filmography = await getFilmography(person.id);
   const acting = filmography.filter((f) => f.kind === "cast");
@@ -57,6 +72,7 @@ export default async function PersonPage({
     },
     { label: "Died", value: formatDate(person.deathDate) },
     { label: "Gender", value: person.gender },
+    { label: "Public ID", value: person.publicId },
   ].filter((f) => f.value);
 
   return (
@@ -116,6 +132,11 @@ export default async function PersonPage({
                 Appears in {distinctSeries} series
               </Badge>
             ) : null}
+            <EntityEngagement
+              entityType="person"
+              entityId={person.id}
+              publicId={person.publicId}
+            />
           </header>
 
           <FilmographyList title="Acting" entries={acting} />

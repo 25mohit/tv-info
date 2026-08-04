@@ -15,6 +15,8 @@ export interface Genre {
 
 export interface Series {
   id: string;
+  /** Stable, opaque identifier used in public URLs. */
+  publicId: string;
   slug: string;
   title: string;
   overview: string;
@@ -35,7 +37,17 @@ export interface Series {
   seasonCount: number;
   episodeCount: number;
   language?: string;
+  /** ISO 3166-1 alpha-2 country codes, e.g. US, IN, KR. */
+  originCountries?: string[];
+  /** ISO 3166-1 alpha-2 production-country codes. */
+  productionCountries?: string[];
+  productionCompanies?: string[];
+  /** ISO 639-1 codes or TMDB language names. */
+  spokenLanguages?: string[];
+  /** Editable normalized labels, e.g. hollywood, k-drama. */
+  industryTags?: string[];
   tvmazeId?: number;
+  tmdbId?: number;
 }
 
 export interface Season {
@@ -48,6 +60,7 @@ export interface Season {
   endDate?: string;
   posterUrl?: string;
   episodeCount: number;
+  tmdbId?: number;
 }
 
 export interface Episode {
@@ -62,10 +75,13 @@ export interface Episode {
   /** 16:9 still */
   stillUrl?: string;
   rating?: number;
+  tmdbId?: number;
 }
 
 export interface Person {
   id: string;
+  /** Stable, opaque identifier used in public URLs. */
+  publicId: string;
   slug: string;
   name: string;
   bio?: string;
@@ -75,6 +91,33 @@ export interface Person {
   gender?: string;
   photoUrl?: string;
   tvmazeId?: number;
+  tmdbId?: number;
+}
+
+export type MovieStatus = "released" | "upcoming";
+
+export interface Movie {
+  id: string;
+  /** Stable, opaque identifier used in public URLs. */
+  publicId: string;
+  slug: string;
+  title: string;
+  overview: string;
+  status: MovieStatus;
+  releaseDate?: string;
+  studio?: string;
+  genres: string[];
+  posterUrl?: string;
+  backdropUrl?: string;
+  rating?: number;
+  runtimeMinutes?: number;
+  language?: string;
+  originCountries?: string[];
+  productionCountries?: string[];
+  productionCompanies?: string[];
+  spokenLanguages?: string[];
+  industryTags?: string[];
+  tmdbId?: number;
 }
 
 export type CreditKind = "cast" | "crew";
@@ -94,6 +137,8 @@ export interface Credit {
   job?: string;
   /** cast ordering as billed */
   billingOrder?: number;
+  /** Stable upstream credit identifier when supplied by TMDB. */
+  tmdbCreditId?: string;
 }
 
 /* ---------- Query params & results ---------- */
@@ -103,9 +148,26 @@ export type SeriesSort = "popular" | "title" | "newest" | "rating";
 export interface ListSeriesParams {
   genre?: string;
   status?: SeriesStatus;
+  originCountry?: string;
+  language?: string;
+  industry?: string;
   sort?: SeriesSort;
   page?: number;
   pageSize?: number;
+}
+
+export interface ListMoviesParams {
+  originCountry?: string;
+  language?: string;
+  industry?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface CatalogClassificationOptions {
+  countries: string[];
+  languages: string[];
+  industries: string[];
 }
 
 export interface Paginated<T> {
@@ -131,4 +193,81 @@ export interface FilmographyEntry extends Credit {
 export interface SearchResults {
   series: Series[];
   people: Person[];
+  movies: Movie[];
+}
+
+export type PeopleSort = "connected" | "name" | "birth-newest" | "birth-oldest";
+
+export interface ListPeopleParams {
+  q?: string;
+  gender?: string;
+  country?: string;
+  creditKind?: CreditKind;
+  seriesId?: string;
+  minSeries?: number;
+  withPhoto?: boolean;
+  sort?: PeopleSort;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface PersonListItem {
+  person: Person;
+  seriesCount: number;
+  creditKinds: CreditKind[];
+}
+
+export interface PeopleFilterOptions {
+  countries: string[];
+  genders: string[];
+  series: Pick<Series, "id" | "title">[];
+}
+
+export interface TrendingContentItem {
+  entityType: "series" | "movie" | "person";
+  id: string;
+  publicId: string;
+  slug: string;
+  title: string;
+  imageUrl?: string;
+  subtitle?: string;
+  views: number;
+  likes: number;
+  score: number;
+}
+
+export interface UpcomingReleaseItem extends TrendingContentItem {
+  entityType: "series" | "movie";
+  releaseDate?: string;
+}
+
+export interface PlatformContentGroup {
+  name: string;
+  slug: string;
+  catalogCount: number;
+  views: number;
+  likes: number;
+  items: TrendingContentItem[];
+}
+
+export interface CuratedCollectionRef {
+  entityType: TrendingContentItem["entityType"];
+  entityId: string;
+}
+
+export interface CuratedCollection {
+  id: string;
+  slug: string;
+  title: string;
+  description?: string;
+  enabled: boolean;
+  order: number;
+  entityRefs: CuratedCollectionRef[];
+  createdAt?: Date;
+  updatedAt?: Date;
+}
+
+export interface ResolvedCuratedCollection
+  extends Omit<CuratedCollection, "entityRefs"> {
+  items: TrendingContentItem[];
 }

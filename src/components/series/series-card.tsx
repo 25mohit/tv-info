@@ -3,6 +3,7 @@ import Link from "next/link";
 import { PosterImage } from "@/components/shared/poster-image";
 import { RatingBadge } from "@/components/shared/rating-badge";
 import type { Series } from "@/lib/data/types";
+import { seriesUrl } from "@/lib/entity-url";
 import { yearRange } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -21,7 +22,7 @@ export function SeriesCard({
 }: SeriesCardProps) {
   return (
     <Link
-      href={`/series/${series.slug}`}
+      href={seriesUrl(series)}
       className={cn(
         "group block space-y-2 rounded-lg outline-none transition-transform duration-150 focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.97]",
         className,

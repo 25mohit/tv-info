@@ -8,7 +8,7 @@ import {
 } from "@/components/series/series-browse";
 import { Breadcrumbs } from "@/components/shared/breadcrumbs";
 import { CardGridSkeleton } from "@/components/shared/skeletons";
-import { getGenre, listGenres } from "@/lib/data";
+import { getCatalogClassificationOptions, getGenre, listGenres } from "@/lib/data";
 
 interface GenreRouteParams {
   slug: string;
@@ -41,7 +41,7 @@ export default async function GenrePage({
   searchParams: BrowseSearchParams;
 }) {
   const { slug } = await params;
-  const genre = await getGenre(slug);
+  const [genre, classification] = await Promise.all([getGenre(slug), getCatalogClassificationOptions("series")]);
   if (!genre) notFound();
 
   return (
@@ -58,8 +58,8 @@ export default async function GenrePage({
       <Suspense fallback={<CardGridSkeleton count={12} />}>
         <SeriesBrowse
           searchParams={searchParams}
-          basePath={`/genre/${genre.slug}`}
           fixedGenre={genre.slug}
+          classification={classification}
         />
       </Suspense>
     </div>

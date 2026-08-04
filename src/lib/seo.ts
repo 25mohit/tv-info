@@ -1,4 +1,5 @@
 import type { Episode, Genre, Person, Season, Series } from "@/lib/data/types";
+import { episodeUrl, personUrl, seasonUrl, seriesUrl } from "@/lib/entity-url";
 
 export const SITE_URL = "https://tvinfo.space";
 export const SITE_NAME = "tvinfo";
@@ -13,7 +14,7 @@ export function seriesJsonLd(series: Series, genres: Genre[]) {
     "@type": "TVSeries",
     name: series.title,
     description: series.overview,
-    url: abs(`/series/${series.slug}`),
+    url: abs(seriesUrl(series)),
     image: series.posterUrl,
     startDate: series.firstAirDate,
     endDate: series.status === "ended" ? series.lastAirDate : undefined,
@@ -31,14 +32,14 @@ export function seasonJsonLd(series: Series, season: Season) {
     name: `${series.title} — Season ${season.number}`,
     seasonNumber: season.number,
     description: season.overview,
-    url: abs(`/series/${series.slug}/season/${season.number}`),
+    url: abs(seasonUrl(series, season.number)),
     image: season.posterUrl ?? series.posterUrl,
     startDate: season.airDate,
     numberOfEpisodes: season.episodeCount,
     partOfSeries: {
       "@type": "TVSeries",
       name: series.title,
-      url: abs(`/series/${series.slug}`),
+      url: abs(seriesUrl(series)),
     },
   };
 }
@@ -49,9 +50,7 @@ export function episodeJsonLd(series: Series, episode: Episode) {
     "@type": "TVEpisode",
     name: episode.title,
     description: episode.overview,
-    url: abs(
-      `/series/${series.slug}/season/${episode.seasonNumber}/episode/${episode.number}`,
-    ),
+    url: abs(episodeUrl(series, episode.seasonNumber, episode.number)),
     image: episode.stillUrl,
     episodeNumber: episode.number,
     datePublished: episode.airDate,
@@ -61,12 +60,12 @@ export function episodeJsonLd(series: Series, episode: Episode) {
     partOfSeason: {
       "@type": "TVSeason",
       seasonNumber: episode.seasonNumber,
-      url: abs(`/series/${series.slug}/season/${episode.seasonNumber}`),
+      url: abs(seasonUrl(series, episode.seasonNumber)),
     },
     partOfSeries: {
       "@type": "TVSeries",
       name: series.title,
-      url: abs(`/series/${series.slug}`),
+      url: abs(seriesUrl(series)),
     },
   };
 }
@@ -76,7 +75,7 @@ export function personJsonLd(person: Person) {
     "@context": "https://schema.org",
     "@type": "Person",
     name: person.name,
-    url: abs(`/person/${person.slug}`),
+    url: abs(personUrl(person)),
     image: person.photoUrl,
     birthDate: person.birthDate,
     deathDate: person.deathDate,

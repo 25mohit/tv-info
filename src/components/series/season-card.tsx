@@ -2,19 +2,21 @@ import Link from "next/link";
 
 import { PosterImage } from "@/components/shared/poster-image";
 import type { Season } from "@/lib/data/types";
+import type { Series } from "@/lib/data/types";
+import { seasonUrl } from "@/lib/entity-url";
 import { episodeLabel, yearOf } from "@/lib/format";
 
 export function SeasonCard({
   season,
-  seriesSlug,
+  series,
 }: {
   season: Season;
-  seriesSlug: string;
+  series: Pick<Series, "slug" | "publicId">;
 }) {
   const title = season.title ?? `Season ${season.number}`;
   return (
     <Link
-      href={`/series/${seriesSlug}/season/${season.number}`}
+      href={seasonUrl(series, season.number)}
       className="group block space-y-2 rounded-lg outline-none transition-transform duration-150 focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.97]"
     >
       <PosterImage

@@ -1,7 +1,12 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 
-import { PersonCard } from "@/components/person/person-card";
-import { getNotablePeople } from "@/lib/data";
+import {
+  PeopleBrowse,
+  type PeopleSearchParams,
+} from "@/components/person/people-browse";
+import { CardGridSkeleton } from "@/components/shared/skeletons";
+import { getPeopleFilterOptions } from "@/lib/data";
 
 export const metadata: Metadata = {
   title: "People",
@@ -9,8 +14,12 @@ export const metadata: Metadata = {
     "Actors, creators, and crew across every series on tvinfo — and how their work connects.",
 };
 
-export default async function PeoplePage() {
-  const people = await getNotablePeople(60);
+export default async function PeoplePage({
+  searchParams,
+}: {
+  searchParams: PeopleSearchParams;
+}) {
+  const options = await getPeopleFilterOptions();
 
   return (
     <div className="container-page space-y-8 py-10">
@@ -24,15 +33,9 @@ export default async function PeoplePage() {
         </p>
       </header>
 
-      <div className="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-        {people.map(({ person, seriesCount }) => (
-          <PersonCard
-            key={person.id}
-            person={person}
-            subtitle={seriesCount > 1 ? `${seriesCount} series` : undefined}
-          />
-        ))}
-      </div>
+      <Suspense fallback={<CardGridSkeleton count={36} />}>
+        <PeopleBrowse searchParams={searchParams} options={options} />
+      </Suspense>
     </div>
   );
 }

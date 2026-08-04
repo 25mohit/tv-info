@@ -26,7 +26,6 @@ export default async function GenresPage() {
       const result = await listSeries({ genre: genre.slug, pageSize: 50 });
       return {
         ...genre,
-        total: result.total,
         // Top-rated series in the genre provides the card artwork.
         backdrop: result.items.find((s) => s.backdropUrl)?.backdropUrl,
       };
@@ -75,14 +74,9 @@ export default async function GenresPage() {
                 className="absolute inset-0 bg-linear-to-r from-black/80 via-black/50 to-black/15"
               />
               <div className="relative flex w-full items-end justify-between gap-4 p-5">
-                <div>
-                  <h2 className="font-heading text-xl font-semibold text-white">
-                    {genre.name}
-                  </h2>
-                  <p className="text-sm text-white/70">
-                    {genre.total} series
-                  </p>
-                </div>
+                <h2 className="font-heading text-xl font-semibold text-white">
+                  {genre.name}
+                </h2>
                 <ArrowRight
                   className="size-5 text-white/70 transition-transform group-hover:translate-x-1 group-hover:text-white"
                   aria-hidden

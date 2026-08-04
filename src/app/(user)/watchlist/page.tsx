@@ -16,8 +16,8 @@ export default function WatchlistPage() {
           Watchlist
         </h1>
         <p className="text-muted-foreground">
-          Track what you&apos;re watching — stored on this device until
-          accounts launch.
+          Track what you&apos;re watching. Signed-in accounts sync across devices;
+          guest entries remain safely stored on this device.
         </p>
       </header>
       <WatchlistView />

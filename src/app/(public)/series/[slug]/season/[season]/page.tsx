@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
 import { EpisodeRow } from "@/components/series/episode-row";
 import { Badge } from "@/components/ui/badge";
@@ -11,14 +11,17 @@ import {
   getAllSeasonParams,
   getSeasons,
   getSeasonWithEpisodes,
+  getSeriesByPublicId,
   getSeriesBySlug,
 } from "@/lib/data";
+import { seasonUrl, seriesUrl } from "@/lib/entity-url";
 import { episodeLabel, formatDate } from "@/lib/format";
 import { breadcrumbJsonLd, seasonJsonLd } from "@/lib/seo";
 import { cn } from "@/lib/utils";
 
 interface SeasonRouteParams {
   slug: string;
+  publicId?: string;
   season: string;
 }
 
@@ -36,9 +39,11 @@ export async function generateMetadata({
 }: {
   params: Promise<SeasonRouteParams>;
 }): Promise<Metadata> {
-  const { slug, season } = await params;
+  const { slug, publicId, season } = await params;
   const seasonNumber = parseSeasonNumber(season);
-  const series = await getSeriesBySlug(slug);
+  const series = publicId
+    ? await getSeriesByPublicId(publicId)
+    : await getSeriesBySlug(slug);
   if (!series || seasonNumber === null) return {};
   return {
     title: `${series.title} — Season ${seasonNumber}`,
@@ -51,14 +56,19 @@ export default async function SeasonPage({
 }: {
   params: Promise<SeasonRouteParams>;
 }) {
-  const { slug, season: rawSeason } = await params;
+  const { slug, publicId, season: rawSeason } = await params;
   const seasonNumber = parseSeasonNumber(rawSeason);
   if (seasonNumber === null) notFound();
 
-  const series = await getSeriesBySlug(slug);
+  const series = publicId
+    ? await getSeriesByPublicId(publicId)
+    : await getSeriesBySlug(slug);
   if (!series) notFound();
+  if (!publicId || slug !== series.slug) {
+    redirect(seasonUrl(series, seasonNumber));
+  }
 
-  const data = await getSeasonWithEpisodes(slug, seasonNumber);
+  const data = await getSeasonWithEpisodes(series.id, seasonNumber);
   if (!data) notFound();
   const { season, episodes } = data;
 
@@ -70,7 +80,7 @@ export default async function SeasonPage({
 
   const crumbs = [
     { label: "Series", href: "/series" },
-    { label: series.title, href: `/series/${series.slug}` },
+    { label: series.title, href: seriesUrl(series) },
     { label: `Season ${season.number}` },
   ];
 
@@ -120,7 +130,7 @@ export default async function SeasonPage({
               asChild
             >
               <Link
-                href={`/series/${series.slug}/season/${s.number}`}
+                href={seasonUrl(series, s.number)}
                 aria-current={s.number === season.number ? "page" : undefined}
               >
                 Season {s.number}
@@ -132,7 +142,7 @@ export default async function SeasonPage({
 
       <section aria-label="Episodes" className="divide-y">
         {episodes.map((episode) => (
-          <EpisodeRow key={episode.id} episode={episode} />
+          <EpisodeRow key={episode.id} episode={episode} series={series} />
         ))}
       </section>
     </div>
