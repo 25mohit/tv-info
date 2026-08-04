@@ -467,32 +467,96 @@ export async function searchAll(query: string): Promise<SearchResults> {
   return { series: cleanMany(series), people: cleanMany(people), movies: cleanMany(movies) };
 }
 
-export async function getAllSeriesSlugs() { const db = await getDb(); return db.collection<Series>("series").distinct("slug"); }
-export async function getAllSeriesParams() { const db = await getDb(); return db.collection<Series>("series").find({}, { projection: { _id: 0, slug: 1, publicId: 1 } }).limit(50).toArray(); }
-export async function getAllPersonSlugs() { const db = await getDb(); return db.collection<Person>("people").distinct("slug"); }
-export async function getAllPersonParams() { const db = await getDb(); return db.collection<Person>("people").find({}, { projection: { _id: 0, slug: 1, publicId: 1 } }).limit(50).toArray(); }
-export async function getAllMovieParams() { const db = await getDb(); return db.collection<Movie>("movies").find({}, { projection: { _id: 0, slug: 1, publicId: 1 } }).limit(50).toArray(); }
+export async function getAllSeriesSlugs() {
+  const db = await getDb();
+  const docs = await db
+    .collection<Series>("series")
+    .find({}, { projection: { _id: 0, slug: 1 } })
+    .limit(20)
+    .toArray();
+  return docs.map((d) => d.slug);
+}
+export async function getAllSeriesParams() {
+  const db = await getDb();
+  return db
+    .collection<Series>("series")
+    .find({}, { projection: { _id: 0, slug: 1, publicId: 1 } })
+    .limit(20)
+    .toArray();
+}
+export async function getAllPersonSlugs() {
+  const db = await getDb();
+  const docs = await db
+    .collection<Person>("people")
+    .find({}, { projection: { _id: 0, slug: 1 } })
+    .limit(20)
+    .toArray();
+  return docs.map((d) => d.slug);
+}
+export async function getAllPersonParams() {
+  const db = await getDb();
+  return db
+    .collection<Person>("people")
+    .find({}, { projection: { _id: 0, slug: 1, publicId: 1 } })
+    .limit(20)
+    .toArray();
+}
+export async function getAllMovieParams() {
+  const db = await getDb();
+  return db
+    .collection<Movie>("movies")
+    .find({}, { projection: { _id: 0, slug: 1, publicId: 1 } })
+    .limit(20)
+    .toArray();
+}
 export async function getAllSeasonParams() {
   const db = await getDb();
   const [seasons, series] = await Promise.all([
-    db.collection<Season>("seasons").find({}, { projection: { _id: 0, seriesId: 1, number: 1 } }).limit(50).toArray(),
-    db.collection<Series>("series").find({}, { projection: { _id: 0, id: 1, slug: 1, publicId: 1 } }).toArray(),
+    db
+      .collection<Season>("seasons")
+      .find({}, { projection: { _id: 0, seriesId: 1, number: 1 } })
+      .limit(20)
+      .toArray(),
+    db
+      .collection<Series>("series")
+      .find({}, { projection: { _id: 0, id: 1, slug: 1, publicId: 1 } })
+      .limit(20)
+      .toArray(),
   ]);
   const byId = new Map(series.map((item) => [item.id, item]));
   return seasons.flatMap((item) => {
     const parent = byId.get(item.seriesId);
-    return parent ? [{ slug: parent.slug, publicId: parent.publicId, season: String(item.number) }] : [];
+    return parent
+      ? [{ slug: parent.slug, publicId: parent.publicId, season: String(item.number) }]
+      : [];
   });
 }
 export async function getAllEpisodeParams() {
   const db = await getDb();
   const [episodes, series] = await Promise.all([
-    db.collection<Episode>("episodes").find({}, { projection: { _id: 0, seriesId: 1, seasonNumber: 1, number: 1 } }).limit(50).toArray(),
-    db.collection<Series>("series").find({}, { projection: { _id: 0, id: 1, slug: 1, publicId: 1 } }).toArray(),
+    db
+      .collection<Episode>("episodes")
+      .find({}, { projection: { _id: 0, seriesId: 1, seasonNumber: 1, number: 1 } })
+      .limit(20)
+      .toArray(),
+    db
+      .collection<Series>("series")
+      .find({}, { projection: { _id: 0, id: 1, slug: 1, publicId: 1 } })
+      .limit(20)
+      .toArray(),
   ]);
   const byId = new Map(series.map((item) => [item.id, item]));
   return episodes.flatMap((item) => {
     const parent = byId.get(item.seriesId);
-    return parent ? [{ slug: parent.slug, publicId: parent.publicId, season: String(item.seasonNumber), episode: String(item.number) }] : [];
+    return parent
+      ? [
+          {
+            slug: parent.slug,
+            publicId: parent.publicId,
+            season: String(item.seasonNumber),
+            episode: String(item.number),
+          },
+        ]
+      : [];
   });
 }
