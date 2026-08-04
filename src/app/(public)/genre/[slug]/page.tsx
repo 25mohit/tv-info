@@ -16,7 +16,7 @@ interface GenreRouteParams {
 
 export async function generateStaticParams() {
   const genres = await listGenres();
-  return genres.map((g) => ({ slug: g.slug }));
+  return genres.length ? genres.map((g) => ({ slug: g.slug })) : [{ slug: "action" }];
 }
 
 export async function generateMetadata({

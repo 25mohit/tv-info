@@ -653,55 +653,92 @@ export async function searchAll(query: string): Promise<SearchResults> {
 /* ---------- Enumeration (generateStaticParams & sitemap) ---------- */
 
 export async function getAllSeriesSlugs(): Promise<string[]> {
-  if (isDatabaseConfigured()) return mongo.getAllSeriesSlugs();
-  return allSeries.map((s) => s.slug);
+  const slugs = isDatabaseConfigured()
+    ? await mongo.getAllSeriesSlugs()
+    : allSeries.map((s) => s.slug);
+  return slugs.length ? slugs : ["catalog-sample"];
 }
 
 export async function getAllSeriesParams(): Promise<
   { slug: string; publicId: string }[]
 > {
-  if (isDatabaseConfigured()) return mongo.getAllSeriesParams();
-  return allSeries.map(({ slug, publicId }) => ({ slug, publicId }));
+  const params = isDatabaseConfigured()
+    ? await mongo.getAllSeriesParams()
+    : allSeries.map(({ slug, publicId }) => ({ slug, publicId }));
+  return params.length
+    ? params
+    : [{ slug: "catalog-sample", publicId: "ser_catalogsample" }];
 }
 
 export async function getAllPersonSlugs(): Promise<string[]> {
-  if (isDatabaseConfigured()) return mongo.getAllPersonSlugs();
-  return allPeople.map((p) => p.slug);
+  const slugs = isDatabaseConfigured()
+    ? await mongo.getAllPersonSlugs()
+    : allPeople.map((p) => p.slug);
+  return slugs.length ? slugs : ["catalog-sample"];
 }
 
 export async function getAllPersonParams(): Promise<
   { slug: string; publicId: string }[]
 > {
-  if (isDatabaseConfigured()) return mongo.getAllPersonParams();
-  return allPeople.map(({ slug, publicId }) => ({ slug, publicId }));
+  const params = isDatabaseConfigured()
+    ? await mongo.getAllPersonParams()
+    : allPeople.map(({ slug, publicId }) => ({ slug, publicId }));
+  return params.length
+    ? params
+    : [{ slug: "catalog-sample", publicId: "per_catalogsample" }];
 }
 
 export async function getAllMovieParams(): Promise<
   { slug: string; publicId: string }[]
 > {
-  if (isDatabaseConfigured()) return mongo.getAllMovieParams();
-  return allMovies.map(({ slug, publicId }) => ({ slug, publicId }));
+  const params = isDatabaseConfigured()
+    ? await mongo.getAllMovieParams()
+    : allMovies.map(({ slug, publicId }) => ({ slug, publicId }));
+  return params.length
+    ? params
+    : [{ slug: "catalog-sample", publicId: "mov_catalogsample" }];
 }
 
 export async function getAllSeasonParams(): Promise<
   { slug: string; publicId: string; season: string }[]
 > {
-  if (isDatabaseConfigured()) return mongo.getAllSeasonParams();
-  return allSeasons.map((s) => ({
-    slug: s.seriesId,
-    publicId: seriesBySlug.get(s.seriesId)?.publicId ?? "",
-    season: String(s.number),
-  }));
+  const params = isDatabaseConfigured()
+    ? await mongo.getAllSeasonParams()
+    : allSeasons.map((s) => ({
+        slug: s.seriesId,
+        publicId: seriesBySlug.get(s.seriesId)?.publicId ?? "",
+        season: String(s.number),
+      }));
+  return params.length
+    ? params
+    : [
+        {
+          slug: "catalog-sample",
+          publicId: "ser_catalogsample",
+          season: "1",
+        },
+      ];
 }
 
 export async function getAllEpisodeParams(): Promise<
   { slug: string; publicId: string; season: string; episode: string }[]
 > {
-  if (isDatabaseConfigured()) return mongo.getAllEpisodeParams();
-  return allEpisodes.map((e) => ({
-    slug: e.seriesId,
-    publicId: seriesBySlug.get(e.seriesId)?.publicId ?? "",
-    season: String(e.seasonNumber),
-    episode: String(e.number),
-  }));
+  const params = isDatabaseConfigured()
+    ? await mongo.getAllEpisodeParams()
+    : allEpisodes.map((e) => ({
+        slug: e.seriesId,
+        publicId: seriesBySlug.get(e.seriesId)?.publicId ?? "",
+        season: String(e.seasonNumber),
+        episode: String(e.number),
+      }));
+  return params.length
+    ? params
+    : [
+        {
+          slug: "catalog-sample",
+          publicId: "ser_catalogsample",
+          season: "1",
+          episode: "1",
+        },
+      ];
 }
