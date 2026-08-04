@@ -1,0 +1,127 @@
+import type { Metadata } from "next";
+import Image from "next/image";
+import { notFound } from "next/navigation";
+import { User } from "lucide-react";
+
+import { FilmographyList } from "@/components/person/filmography-list";
+import { Badge } from "@/components/ui/badge";
+import { Breadcrumbs } from "@/components/shared/breadcrumbs";
+import { JsonLd } from "@/components/shared/json-ld";
+import { getAllPersonSlugs, getFilmography, getPersonBySlug } from "@/lib/data";
+import { formatDate } from "@/lib/format";
+import { personJsonLd } from "@/lib/seo";
+
+export async function generateStaticParams() {
+  const slugs = await getAllPersonSlugs();
+  return slugs.map((slug) => ({ slug }));
+}
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+  const person = await getPersonBySlug(slug);
+  if (!person) return {};
+  return {
+    title: person.name,
+    description: `${person.name} on tvinfo — every series, role, and credit in one place.`,
+    openGraph: {
+      title: `${person.name} · tvinfo`,
+      images: person.photoUrl ? [person.photoUrl] : undefined,
+    },
+  };
+}
+
+export default async function PersonPage({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}) {
+  const { slug } = await params;
+  const person = await getPersonBySlug(slug);
+  if (!person) notFound();
+
+  const filmography = await getFilmography(person.id);
+  const acting = filmography.filter((f) => f.kind === "cast");
+  const production = filmography.filter((f) => f.kind === "crew");
+  const distinctSeries = new Set(filmography.map((f) => f.seriesId)).size;
+
+  const facts: { label: string; value?: string }[] = [
+    {
+      label: "Born",
+      value: [formatDate(person.birthDate), person.country]
+        .filter(Boolean)
+        .join(" · "),
+    },
+    { label: "Died", value: formatDate(person.deathDate) },
+    { label: "Gender", value: person.gender },
+  ].filter((f) => f.value);
+
+  return (
+    <div className="container-page space-y-8 py-10">
+      <JsonLd data={personJsonLd(person)} />
+      <Breadcrumbs
+        items={[
+          { label: "People", href: "/people" },
+          { label: person.name },
+        ]}
+      />
+
+      <div className="flex flex-col gap-8 lg:flex-row">
+        {/* Profile column */}
+        <aside className="shrink-0 space-y-4 lg:w-64">
+          <div className="relative aspect-3/4 w-44 overflow-hidden rounded-xl bg-muted lg:w-full">
+            {person.photoUrl ? (
+              <Image
+                src={person.photoUrl}
+                alt={person.name}
+                fill
+                priority
+                sizes="(min-width: 1024px) 256px, 176px"
+                className="object-cover object-top"
+              />
+            ) : (
+              <div
+                aria-hidden
+                className="flex h-full w-full items-center justify-center"
+              >
+                <User className="size-12 text-muted-foreground/50" />
+              </div>
+            )}
+          </div>
+          {facts.length > 0 ? (
+            <dl className="space-y-2 text-sm">
+              {facts.map((fact) => (
+                <div key={fact.label}>
+                  <dt className="font-medium text-muted-foreground">
+                    {fact.label}
+                  </dt>
+                  <dd>{fact.value}</dd>
+                </div>
+              ))}
+            </dl>
+          ) : null}
+        </aside>
+
+        {/* Filmography column */}
+        <div className="min-w-0 flex-1 space-y-8">
+          <header className="space-y-2">
+            <h1 className="font-heading text-3xl font-bold tracking-tight sm:text-4xl">
+              {person.name}
+            </h1>
+            {distinctSeries > 1 ? (
+              <Badge variant="secondary">
+                Appears in {distinctSeries} series
+              </Badge>
+            ) : null}
+          </header>
+
+          <FilmographyList title="Acting" entries={acting} />
+          <FilmographyList title="Production" entries={production} />
+        </div>
+      </div>
+    </div>
+  );
+}
