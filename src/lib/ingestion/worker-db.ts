@@ -23,11 +23,29 @@ export async function getWorkerDb(): Promise<Db> {
 
 export async function ensureIngestionIndexes() {
   const db = await getWorkerDb();
+  for (const name of ["series", "movies"]) {
+    const collection = db.collection(name);
+    const indexes = await collection.indexes().catch(() => []);
+    const textIndex = indexes.find((index) =>
+      Object.values(index.key ?? {}).includes("text"),
+    );
+    if (textIndex?.name && textIndex.language_override !== "textLanguage") {
+      await collection.dropIndex(textIndex.name);
+    }
+  }
   const uniqueNumber = {
     unique: true,
     partialFilterExpression: { tmdbId: { $type: "number" } },
   } as const;
   await Promise.all([
+    db.collection("series").createIndex(
+      { title: "text", overview: "text" },
+      { language_override: "textLanguage" },
+    ),
+    db.collection("movies").createIndex(
+      { title: "text", overview: "text" },
+      { language_override: "textLanguage" },
+    ),
     db.collection("series").createIndex({ tmdbId: 1 }, uniqueNumber),
     db.collection("movies").createIndex({ tmdbId: 1 }, uniqueNumber),
     db.collection("people").createIndex({ tmdbId: 1 }, uniqueNumber),

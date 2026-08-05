@@ -58,6 +58,22 @@ export async function enqueueMaintenanceJob(
   );
 }
 
+export async function enqueueRunCancellationJob(runId: string) {
+  return getIngestionQueue().add(
+    "cancel-import-run",
+    {
+      runId,
+      requestedAt: new Date().toISOString(),
+      source: "admin",
+    },
+    {
+      jobId: `cancel-import-run-${runId}-${crypto.randomUUID()}`,
+      lifo: true,
+      attempts: 1,
+    },
+  );
+}
+
 function summarizeJob(
   job: Job<IngestionJobData, IngestionJobResult, IngestionJobName>,
   state: string,

@@ -1,10 +1,11 @@
 import { z } from "zod";
 
 import { isAdminRequest } from "@/lib/admin-auth";
-import { createImportRun, getImportDashboard, getImportRunDetail, markDiscoveryComplete } from "@/lib/ingestion/audit";
+import { cancelImportRun, createImportRun, getImportDashboard, getImportRunDetail, markDiscoveryComplete } from "@/lib/ingestion/audit";
 import { enqueueTrackedJob } from "@/lib/ingestion/enqueue";
 import {
   enqueueMaintenanceJob,
+  enqueueRunCancellationJob,
   getIngestionQueue,
   getIngestionStatus,
 } from "@/lib/ingestion/queue";
@@ -72,7 +73,9 @@ export async function POST(request: Request) {
         "daily-sync",
         "enable-schedule",
         "disable-schedule",
+        "cancel-run",
       ]),
+      runId: z.string().trim().min(5).optional(),
       entityType: z.enum(["series", "movie", "person"]).optional(),
       tmdbId: z.number().int().positive().optional(),
       maxItems: z.number().int().min(1).max(100000).optional(),
@@ -87,6 +90,19 @@ export async function POST(request: Request) {
   try {
     const queue = getIngestionQueue();
     const db = await getDb();
+    if (parsed.data.action === "cancel-run") {
+      const runId = parsed.data.runId;
+      if (!runId) return Response.json({ error: "Run ID is required." }, { status: 400 });
+      const run = await cancelImportRun(db, runId);
+      if (!run) return Response.json({ error: "Import run was not found." }, { status: 404 });
+      const cleanup = await enqueueRunCancellationJob(runId);
+      return Response.json({
+        runId,
+        cancelled: true,
+        cleanupJobId: cleanup.id,
+        status: await getIngestionStatus(),
+      });
+    }
     if (parsed.data.action === "healthcheck") {
       const job = await enqueueMaintenanceJob("system-healthcheck");
       return Response.json({ jobId: job.id, status: await getIngestionStatus() });
@@ -104,7 +120,7 @@ export async function POST(request: Request) {
         runId: run.runId, entityType, maxItems: parsed.data.maxItems ?? 100, force: parsed.data.force,
         source: "admin", requestedAt: new Date().toISOString(),
       }, { jobKey: `${entityType}:discovery`, entityType, stage: "discovery" });
-      return Response.json({ runId: run.runId, jobId: job.id, status: await getIngestionStatus() });
+      return Response.json({ runId: run.runId, jobId: job?.id, status: await getIngestionStatus() });
     }
     if (parsed.data.action === "import-one") {
       const entityType = parsed.data.entityType, tmdbId = parsed.data.tmdbId;
@@ -116,7 +132,7 @@ export async function POST(request: Request) {
         source: "admin", requestedAt: new Date().toISOString(),
       }, { jobKey: `${entityType}:${tmdbId}`, entityType, tmdbId, stage: "details" });
       await markDiscoveryComplete(db, run.runId);
-      return Response.json({ runId: run.runId, jobId: job.id, status: await getIngestionStatus() });
+      return Response.json({ runId: run.runId, jobId: job?.id, status: await getIngestionStatus() });
     }
     if (parsed.data.action === "daily-sync") {
       const entityTypes = parsed.data.entityType ? [parsed.data.entityType] : ["series", "movie"] as const;

@@ -6,6 +6,7 @@ import {
   type IngestionJobResult,
 } from "@/lib/ingestion/contracts";
 import { isTmdbIngestionEnabled } from "@/lib/ingestion/redis";
+import { removeCancelledRunJobs } from "@/lib/ingestion/cancellation";
 import { ensureIngestionIndexes, getWorkerDb } from "@/lib/ingestion/worker-db";
 import {
   processDailyChanges,
@@ -58,6 +59,18 @@ export async function processIngestionJob(
     await job.updateProgress(100);
     return {
       message: "Catalog indexes and collection counts were reconciled.",
+      completedAt: new Date().toISOString(),
+      counts,
+    };
+  }
+
+  if (job.name === "cancel-import-run") {
+    if (!job.data.runId) throw new Error("Cancellation requires a run ID.");
+    const db = await getWorkerDb();
+    const counts = await removeCancelledRunJobs(db, job.data.runId);
+    await job.updateProgress(100);
+    return {
+      message: `Cancelled ${job.data.runId} and removed ${counts.removed} queued jobs.`,
       completedAt: new Date().toISOString(),
       counts,
     };

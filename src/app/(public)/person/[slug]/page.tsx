@@ -85,9 +85,9 @@ export default async function PersonPage({
         ]}
       />
 
-      <div className="flex flex-col gap-8 lg:flex-row">
+      <div className="flex flex-col gap-8 lg:flex-row lg:items-start">
         {/* Profile column */}
-        <aside className="shrink-0 space-y-4 lg:w-64">
+        <aside className="shrink-0 space-y-4 lg:sticky lg:top-32 lg:w-64 lg:self-start">
           <div className="relative aspect-3/4 w-44 overflow-hidden rounded-xl bg-muted lg:w-full">
             {person.photoUrl ? (
               <Image

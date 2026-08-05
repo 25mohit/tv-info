@@ -4,6 +4,7 @@ import type { Db } from "mongodb";
 import {
   finishImportItem,
   incrementRun,
+  isImportRunCancelled,
   markDiscoveryComplete,
   startImportItem,
   upsertImportItem,
@@ -119,10 +120,11 @@ export async function processDiscovery(
       continue;
     }
     const name = entityType === "series" ? "tmdb-series" : entityType === "movie" ? "tmdb-movie" : "tmdb-person";
-    await enqueueTrackedJob(db, name, {
+    const queuedJob = await enqueueTrackedJob(db, name, {
       runId, tmdbId: item.id, entityType, force: job.data.force,
       requestedAt: new Date().toISOString(), source: job.data.source,
     }, { jobKey: key, entityType, tmdbId: item.id, stage: "details" });
+    if (!queuedJob) break;
     queued += 1;
   }
   await markDiscoveryComplete(db, runId);
@@ -146,6 +148,7 @@ export async function processDailyChanges(
   ));
   let page = 1, totalPages = 1, discovered = 0;
   do {
+    if (await isImportRunCancelled(db, runId)) break;
     const payload = await tmdbJson<{ results?: { id: number; adult?: boolean }[]; total_pages?: number }>(
       context(job, db), `changes/${entityType}`, `/${pathType}/changes`,
       { start_date: date(start), end_date: date(end), page },
@@ -156,10 +159,11 @@ export async function processDailyChanges(
       if (item.adult) continue;
       const key = `${entityType}:${item.id}`;
       const name = entityType === "series" ? "tmdb-series" : entityType === "movie" ? "tmdb-movie" : "tmdb-person";
-      await enqueueTrackedJob(db, name, {
+      const queuedJob = await enqueueTrackedJob(db, name, {
         runId, tmdbId: item.id, entityType, force: true,
         requestedAt: new Date().toISOString(), source: job.data.source,
       }, { jobKey: key, entityType, tmdbId: item.id, stage: "refresh" });
+      if (!queuedJob) break;
       discovered += 1;
     }
     page += 1;
@@ -237,10 +241,11 @@ export async function processSeries(
       { upsert: true },
     );
     for (const season of item.seasons ?? []) {
-      await enqueueTrackedJob(db, "tmdb-season", {
+      const seasonJob = await enqueueTrackedJob(db, "tmdb-season", {
         runId, tmdbId: season.id, seriesTmdbId: tmdbId, seasonNumber: season.season_number,
         force: job.data.force, requestedAt: new Date().toISOString(), source: job.data.source,
       }, { jobKey: `series:${tmdbId}:season:${season.season_number}`, entityType: "season", tmdbId: season.id, stage: "season-and-episodes", title: season.name });
+      if (!seasonJob) break;
     }
     await enqueueTrackedJob(db, "tmdb-series-credits", {
       runId, tmdbId, entityType: "series", force: job.data.force,
@@ -338,9 +343,12 @@ export async function processSeriesCredits(
     if (credits.length) await db.collection("credits").bulkWrite(credits.map((credit) => ({ updateOne: { filter: { tmdbCreditId: credit.tmdbCreditId }, update: { $set: credit, $setOnInsert: { createdAt: new Date() } }, upsert: true } })));
     const ids = credits.map((credit) => credit.tmdbCreditId);
     await db.collection("credits").deleteMany({ entityType: "series", entityId: series.id, source: "tmdb", tmdbCreditId: { $nin: ids } });
-    for (const person of people) await enqueueTrackedJob(db, "tmdb-person", {
-      runId, tmdbId: person.id, entityType: "person", requestedAt: new Date().toISOString(), source: job.data.source,
-    }, { jobKey: `person:${person.id}`, entityType: "person", tmdbId: person.id, stage: "details", title: person.name });
+    for (const person of people) {
+      const personJob = await enqueueTrackedJob(db, "tmdb-person", {
+        runId, tmdbId: person.id, entityType: "person", requestedAt: new Date().toISOString(), source: job.data.source,
+      }, { jobKey: `person:${person.id}`, entityType: "person", tmdbId: person.id, stage: "details", title: person.name });
+      if (!personJob) break;
+    }
     await completeSync(db, key, token, { entityType: "series-credits", tmdbId, localId: String(series.id), runId, metadata: { credits: credits.length, people: people.length } });
     return result(`Saved ${credits.length} series credits.`, { credits: credits.length, people: people.length });
   } catch (error) { await failSync(db, key, token, error); throw error; }
@@ -388,7 +396,10 @@ export async function processMovieCredits(
     if (credits.length) await db.collection("credits").bulkWrite(credits.map((credit) => ({ updateOne: { filter: { tmdbCreditId: credit.tmdbCreditId }, update: { $set: credit, $setOnInsert: { createdAt: new Date() } }, upsert: true } })));
     const ids = credits.map((credit) => credit.tmdbCreditId);
     await db.collection("credits").deleteMany({ entityType: "movie", entityId: movie.id, source: "tmdb", tmdbCreditId: { $nin: ids } });
-    for (const person of people) await enqueueTrackedJob(db, "tmdb-person", { runId, tmdbId: person.id, entityType: "person", requestedAt: new Date().toISOString(), source: job.data.source }, { jobKey: `person:${person.id}`, entityType: "person", tmdbId: person.id, stage: "details", title: person.name });
+    for (const person of people) {
+      const personJob = await enqueueTrackedJob(db, "tmdb-person", { runId, tmdbId: person.id, entityType: "person", requestedAt: new Date().toISOString(), source: job.data.source }, { jobKey: `person:${person.id}`, entityType: "person", tmdbId: person.id, stage: "details", title: person.name });
+      if (!personJob) break;
+    }
     await completeSync(db, key, token, { entityType: "movie-credits", tmdbId, localId: String(movie.id), runId, metadata: { credits: credits.length, people: people.length } });
     return result(`Saved ${credits.length} movie credits.`, { credits: credits.length, people: people.length });
   } catch (error) { await failSync(db, key, token, error); throw error; }
@@ -421,6 +432,22 @@ export async function runTrackedProcessor(
   processor: () => Promise<IngestionJobResult>,
 ) {
   const jobKey = jobKeyFor(job.name, job.data);
+  if (await isImportRunCancelled(db, job.data.runId)) {
+    if (job.data.runId) {
+      await db.collection("tmdbImportItems").updateOne(
+        { runId: job.data.runId, jobKey },
+        {
+          $set: {
+            status: "cancelled",
+            error: "Run was cancelled before this job started.",
+            finishedAt: new Date(),
+            updatedAt: new Date(),
+          },
+        },
+      );
+    }
+    return result("Import run is cancelled; no external request was made.", { cancelled: 1 });
+  }
   await startImportItem(db, job.data.runId, jobKey);
   try {
     const output = await processor();

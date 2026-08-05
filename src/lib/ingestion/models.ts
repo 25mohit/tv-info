@@ -39,7 +39,7 @@ export interface TmdbImportItem {
   publicId?: string;
   title?: string;
   operation?: "created" | "updated" | "skipped";
-  status: "queued" | "processing" | "completed" | "failed" | "skipped";
+  status: "queued" | "processing" | "completed" | "failed" | "skipped" | "cancelled";
   stage: string;
   fetched?: Record<string, number>;
   apiRequests: number;

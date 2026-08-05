@@ -3,6 +3,7 @@ export const INGESTION_QUEUE_NAME = "catalog-ingestion";
 export const MAINTENANCE_JOB_NAMES = [
   "system-healthcheck",
   "catalog-reconcile",
+  "cancel-import-run",
 ] as const;
 
 export const FUTURE_TMDB_JOB_NAMES = [

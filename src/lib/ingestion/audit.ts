@@ -54,7 +54,7 @@ export async function incrementRun(
 ) {
   if (!runId) return;
   await db.collection<TmdbImportRun>("tmdbImportRuns").updateOne(
-    { runId },
+    { runId, status: { $not: /^cancelled$/i } },
     {
       $inc: Object.fromEntries(
         Object.entries(increments).map(([key, value]) => [`counters.${key}`, value]),
@@ -66,7 +66,7 @@ export async function incrementRun(
 
 export async function markDiscoveryComplete(db: Db, runId: string) {
   await db.collection<TmdbImportRun>("tmdbImportRuns").updateOne(
-    { runId },
+    { runId, status: { $not: /^cancelled$/i } },
     { $set: { discoveryComplete: true, updatedAt: now(), status: "running" } },
   );
   await refreshRunCompletion(db, runId);
@@ -135,6 +135,7 @@ export async function finishImportItem(
 
 export async function refreshRunCompletion(db: Db, runId: string) {
   const run = await db.collection<TmdbImportRun>("tmdbImportRuns").findOne({ runId });
+  if (run?.status.toLowerCase() === "cancelled") return;
   if (!run?.discoveryComplete) return;
   const active = await db.collection<TmdbImportItem>("tmdbImportItems").countDocuments({
     runId,
@@ -152,6 +153,48 @@ export async function refreshRunCompletion(db: Db, runId: string) {
       },
     },
   );
+}
+
+export async function isImportRunCancelled(db: Db, runId: string | undefined) {
+  if (!runId) return false;
+  const run = await db.collection<TmdbImportRun>("tmdbImportRuns").findOne(
+    { runId },
+    { projection: { status: 1 } },
+  );
+  return run?.status.toLowerCase() === "cancelled";
+}
+
+export async function cancelImportRun(
+  db: Db,
+  runId: string,
+  reason = "Cancelled by an administrator.",
+) {
+  const date = now();
+  const run = await db.collection<TmdbImportRun>("tmdbImportRuns").findOneAndUpdate(
+    { runId },
+    {
+      $set: {
+        status: "cancelled",
+        error: reason,
+        finishedAt: date,
+        updatedAt: date,
+      },
+    },
+    { returnDocument: "after" },
+  );
+  if (!run) return null;
+  await db.collection<TmdbImportItem>("tmdbImportItems").updateMany(
+    { runId, status: { $in: ["queued", "processing"] } },
+    {
+      $set: {
+        status: "cancelled",
+        error: reason,
+        finishedAt: date,
+        updatedAt: date,
+      },
+    },
+  );
+  return run;
 }
 
 export async function recordApiRequest(db: Db, log: TmdbApiRequestLog) {

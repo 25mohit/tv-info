@@ -48,12 +48,23 @@ async function createAppIndexes(): Promise<void> {
     const indexes = await collection.indexes().catch(() => []);
     const slugIndex = indexes.find((index) => index.name === "slug_1");
     if (slugIndex?.unique) await collection.dropIndex("slug_1");
+    if (name !== "people") {
+      const textIndex = indexes.find((index) =>
+        Object.values(index.key ?? {}).includes("text"),
+      );
+      if (textIndex?.name && textIndex.language_override !== "textLanguage") {
+        await collection.dropIndex(textIndex.name);
+      }
+    }
   }
   await Promise.all([
     db.collection("series").createIndex({ id: 1 }, { unique: true }),
     db.collection("series").createIndex({ publicId: 1 }, { unique: true }),
     db.collection("series").createIndex({ slug: 1 }),
-    db.collection("series").createIndex({ title: "text", overview: "text" }),
+    db.collection("series").createIndex(
+      { title: "text", overview: "text" },
+      { language_override: "textLanguage" },
+    ),
     db.collection("series").createIndex({ originCountries: 1 }),
     db.collection("series").createIndex({ industryTags: 1 }),
     db.collection("series").createIndex({ language: 1 }),
@@ -88,7 +99,10 @@ async function createAppIndexes(): Promise<void> {
     db.collection("movies").createIndex({ id: 1 }, { unique: true }),
     db.collection("movies").createIndex({ publicId: 1 }, { unique: true }),
     db.collection("movies").createIndex({ slug: 1 }),
-    db.collection("movies").createIndex({ title: "text", overview: "text" }),
+    db.collection("movies").createIndex(
+      { title: "text", overview: "text" },
+      { language_override: "textLanguage" },
+    ),
     db.collection("movies").createIndex({ originCountries: 1 }),
     db.collection("movies").createIndex({ industryTags: 1 }),
     db.collection("movies").createIndex({ language: 1 }),

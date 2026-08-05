@@ -177,7 +177,7 @@ export default async function SeriesDetailPage({
       </section>
 
       <div className="container-page py-12">
-        <div className="grid gap-12 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="grid gap-12 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
           <div className="min-w-0 space-y-12">
         {seasons.length > 0 ? (
           <Section title="Seasons">
@@ -207,25 +207,10 @@ export default async function SeriesDetailPage({
           </Section>
         ) : null}
 
-        {credits.crew.length > 0 ? (
-          <Section title="Crew">
-            <CrewList crew={credits.crew} />
-          </Section>
-        ) : null}
-
-        {related.length > 0 ? (
-          <Section title="More like this" href="/series">
-            <Rail label={`Series similar to ${series.title}`}>
-              {related.map((s) => (
-                <SeriesCard key={s.id} series={s} />
-              ))}
-            </Rail>
-          </Section>
-        ) : null}
           </div>
 
           {/* Facts sidebar */}
-          <aside className="space-y-6">
+          <aside className="space-y-6 lg:sticky lg:top-32 lg:self-start">
             <div className="rounded-xl border bg-card p-5">
               <h2 className="font-heading font-semibold">Series facts</h2>
               <dl className="mt-4 space-y-2.5 border-t pt-4 text-sm">
@@ -335,6 +320,28 @@ export default async function SeriesDetailPage({
             ) : null}
           </aside>
         </div>
+
+        {credits.crew.length > 0 || related.length > 0 ? (
+        <div className="mt-12 grid gap-12 lg:grid-cols-[minmax(0,1fr)_320px]">
+          <div className="min-w-0 space-y-12">
+            {credits.crew.length > 0 ? (
+              <Section title="Crew">
+                <CrewList crew={credits.crew} />
+              </Section>
+            ) : null}
+
+            {related.length > 0 ? (
+              <Section title="More like this" href="/series">
+                <Rail label={`Series similar to ${series.title}`}>
+                  {related.map((s) => (
+                    <SeriesCard key={s.id} series={s} />
+                  ))}
+                </Rail>
+              </Section>
+            ) : null}
+          </div>
+        </div>
+        ) : null}
       </div>
     </article>
   );
