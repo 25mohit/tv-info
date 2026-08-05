@@ -6,7 +6,7 @@ import type {
   FutureTmdbJobName,
   IngestionJobData,
 } from "@/lib/ingestion/contracts";
-import { getIngestionQueue } from "@/lib/ingestion/queue";
+import { getIngestionQueue, withQueueTimeout } from "@/lib/ingestion/queue";
 
 export async function enqueueTrackedJob(
   db: Db,
@@ -57,7 +57,9 @@ export async function enqueueTrackedJob(
     );
     return null;
   }
-  const job = await getIngestionQueue().add(name, data, { jobId });
+  const job = await withQueueTimeout(() =>
+    getIngestionQueue().add(name, data, { jobId }),
+  );
   if (item.upsertedCount) await incrementRun(db, data.runId, { queued: 1 });
   return job;
 }

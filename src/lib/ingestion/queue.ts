@@ -19,16 +19,60 @@ declare global {
   var __tvinfoIngestionQueue:
     | Queue<IngestionJobData, IngestionJobResult, IngestionJobName>
     | undefined;
+  var __tvinfoIngestionQueueClient: unknown;
+}
+
+export class QueueUnavailableError extends Error {
+  constructor() {
+    super(
+      "Redis is unreachable — check that the server behind REDIS_URL is running and the port matches.",
+    );
+    this.name = "QueueUnavailableError";
+  }
+}
+
+/**
+ * BullMQ commands wait indefinitely for the connection to become ready, so a
+ * down Redis hangs requests forever instead of erroring. Every queue-touching
+ * path races against this timeout and fails fast with a clear message.
+ */
+export async function withQueueTimeout<T>(
+  work: () => Promise<T>,
+  ms = 4_000,
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      work(),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new QueueUnavailableError()), ms);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export function getIngestionQueue() {
+  // getQueueRedis() self-heals on URL changes and dead connections; when it
+  // hands back a different client, the cached Queue wraps a stale one and
+  // must be rebuilt too.
+  const client = getQueueRedis();
+  if (
+    global.__tvinfoIngestionQueue &&
+    global.__tvinfoIngestionQueueClient !== client
+  ) {
+    void global.__tvinfoIngestionQueue.close().catch(() => {});
+    global.__tvinfoIngestionQueue = undefined;
+  }
   if (!global.__tvinfoIngestionQueue) {
+    global.__tvinfoIngestionQueueClient = client;
     global.__tvinfoIngestionQueue = new Queue<
       IngestionJobData,
       IngestionJobResult,
       IngestionJobName
     >(INGESTION_QUEUE_NAME, {
-      connection: getQueueRedis(),
+      connection: client,
       defaultJobOptions: {
         attempts: 5,
         backoff: { type: "exponential", delay: 2_000 },
@@ -45,7 +89,8 @@ export async function enqueueMaintenanceJob(
   requestedBy?: string,
 ) {
   const queue = getIngestionQueue();
-  return queue.add(
+  return withQueueTimeout(() =>
+    queue.add(
     name,
     {
       requestedBy,
@@ -55,22 +100,24 @@ export async function enqueueMaintenanceJob(
     {
       jobId: `${name}-${crypto.randomUUID()}`,
     },
-  );
+  ));
 }
 
 export async function enqueueRunCancellationJob(runId: string) {
-  return getIngestionQueue().add(
-    "cancel-import-run",
-    {
-      runId,
-      requestedAt: new Date().toISOString(),
-      source: "admin",
-    },
-    {
-      jobId: `cancel-import-run-${runId}-${crypto.randomUUID()}`,
-      lifo: true,
-      attempts: 1,
-    },
+  return withQueueTimeout(() =>
+    getIngestionQueue().add(
+      "cancel-import-run",
+      {
+        runId,
+        requestedAt: new Date().toISOString(),
+        source: "admin",
+      },
+      {
+        jobId: `cancel-import-run-${runId}-${crypto.randomUUID()}`,
+        lifo: true,
+        attempts: 1,
+      },
+    ),
   );
 }
 
@@ -117,6 +164,7 @@ export async function getIngestionStatus(
   }
 
   try {
+    return await withQueueTimeout(async () => {
     const queue = getIngestionQueue();
     const [paused, workerCount, schedulerCount, counts] = await Promise.all([
       queue.isPaused(),
@@ -173,6 +221,7 @@ export async function getIngestionStatus(
       jobs: paginatedJobs,
       jobsPagination: { page: safePage, pageSize, total, totalPages },
     };
+    });
   } catch (error) {
     return {
       configured: true,

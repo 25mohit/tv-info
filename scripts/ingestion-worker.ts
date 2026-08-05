@@ -42,12 +42,38 @@ worker.on("error", (error) => {
   console.error(`[ingestion-worker] error: ${error.message}`);
 });
 
+let shuttingDown = false;
+
 async function shutdown(signal: string) {
-  console.log(`[ingestion-worker] ${signal}; shutting down gracefully`);
-  await worker.close();
-  await connection.quit();
-  await closeWorkerDb();
-  process.exit(0);
+  if (shuttingDown) {
+    // Second Ctrl+C while a graceful close is stuck (e.g. Redis is down).
+    console.log(`[ingestion-worker] ${signal} again; forcing exit`);
+    process.exit(1);
+  }
+  shuttingDown = true;
+  console.log(
+    `[ingestion-worker] ${signal}; shutting down gracefully (10s limit)`,
+  );
+  // A graceful close waits on Redis; if Redis is unreachable it would hang
+  // forever, so cap it and force-exit.
+  const force = setTimeout(() => {
+    console.error(
+      "[ingestion-worker] graceful shutdown timed out; forcing exit",
+    );
+    process.exit(1);
+  }, 10_000);
+  force.unref();
+  try {
+    await worker.close();
+    await connection.quit();
+    await closeWorkerDb();
+    process.exit(0);
+  } catch (error) {
+    console.error(
+      `[ingestion-worker] shutdown error: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    process.exit(1);
+  }
 }
 
 process.on("SIGINT", () => void shutdown("SIGINT"));

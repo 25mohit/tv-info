@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowDown, ArrowUp, ArrowUpDown, CalendarClock, ChevronLeft, ChevronRight,
   CircleCheck, CircleX, CloudDownload, Eye, LoaderCircle, Pause, Play,
@@ -129,14 +129,30 @@ export function CatalogControls() {
   const [usageRange, setUsageRange] = useState<1 | 7 | 30>(7);
   const [usageMetric, setUsageMetric] = useState<UsageMetric>("all");
 
+  // Prevents polls from stacking when the server is slow: overlapping pending
+  // requests exhaust the browser's per-origin connection budget and starve
+  // every other request from this tab (session checks, actions, …).
+  const statusInFlight = useRef(false);
+
   const loadStatus = useCallback(async () => {
-    const query = new URLSearchParams({
-      runPage: String(runPage), runPageSize: String(runPageSize), runStatus, runType, runSort, runDirection,
-      jobPage: String(jobPage), jobPageSize: String(jobPageSize), jobState, jobName, jobSort, jobDirection,
-    });
-    const response = await fetch(`/api/admin/ingestion?${query}`, { cache: "no-store" });
-    if (response.ok) setStatus(await response.json());
-    setLoadingStatus(false);
+    if (statusInFlight.current) return;
+    statusInFlight.current = true;
+    try {
+      const query = new URLSearchParams({
+        runPage: String(runPage), runPageSize: String(runPageSize), runStatus, runType, runSort, runDirection,
+        jobPage: String(jobPage), jobPageSize: String(jobPageSize), jobState, jobName, jobSort, jobDirection,
+      });
+      const response = await fetch(`/api/admin/ingestion?${query}`, {
+        cache: "no-store",
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (response.ok) setStatus(await response.json());
+      setLoadingStatus(false);
+    } catch {
+      // Timed out or offline — the next poll retries.
+    } finally {
+      statusInFlight.current = false;
+    }
   }, [jobDirection, jobName, jobPage, jobPageSize, jobSort, jobState, runDirection, runPage, runPageSize, runSort, runStatus, runType]);
 
   useEffect(() => {
@@ -147,10 +163,14 @@ export function CatalogControls() {
 
   async function runAction(action: string, values: Record<string, unknown> = {}) {
     setPending(action); setMessage(null);
-    const response = await fetch("/api/admin/ingestion", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action, ...values }) });
-    const payload = await response.json() as { error?: string; status?: IngestionStatus; runId?: string; runIds?: string[] };
-    if (payload.status) setStatus((current) => ({ ...current, ...payload.status }));
-    setMessage(response.ok ? action === "cancel-run" && payload.runId ? `Cancellation and queue cleanup requested for ${payload.runId}.` : payload.runId ? `Import ${payload.runId} queued.` : payload.runIds ? `${payload.runIds.length} daily runs queued.` : `${action.replaceAll("-", " ")} requested.` : payload.error || "Operation failed.");
+    try {
+      const response = await fetch("/api/admin/ingestion", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action, ...values }), signal: AbortSignal.timeout(15_000) });
+      const payload = await response.json() as { error?: string; status?: IngestionStatus; runId?: string; runIds?: string[] };
+      if (payload.status) setStatus((current) => ({ ...current, ...payload.status }));
+      setMessage(response.ok ? action === "cancel-run" && payload.runId ? `Cancellation and queue cleanup requested for ${payload.runId}.` : payload.runId ? `Import ${payload.runId} queued.` : payload.runIds ? `${payload.runIds.length} daily runs queued.` : `${action.replaceAll("-", " ")} requested.` : payload.error || "Operation failed.");
+    } catch {
+      setMessage("Request timed out — the server may be busy or Redis unreachable.");
+    }
     setPending(null); window.setTimeout(() => void loadStatus(), 700);
   }
 

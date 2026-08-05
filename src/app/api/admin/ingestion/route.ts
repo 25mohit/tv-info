@@ -8,6 +8,8 @@ import {
   enqueueRunCancellationJob,
   getIngestionQueue,
   getIngestionStatus,
+  QueueUnavailableError,
+  withQueueTimeout,
 } from "@/lib/ingestion/queue";
 import { isIngestionConfigured } from "@/lib/ingestion/redis";
 import { getDb } from "@/lib/db";
@@ -149,24 +151,27 @@ export async function POST(request: Request) {
       return Response.json({ runIds, status: await getIngestionStatus() });
     }
     if (parsed.data.action === "enable-schedule") {
-      await queue.upsertJobScheduler(
+      await withQueueTimeout(() => queue.upsertJobScheduler(
         "tmdb-scheduled-daily",
         { pattern: process.env.TMDB_DAILY_CRON ?? "0 9 * * *", tz: process.env.TMDB_DAILY_TIMEZONE ?? "Asia/Kolkata" },
         { name: "tmdb-scheduled-daily", data: { source: "schedule", requestedAt: new Date().toISOString(), maxPages: parsed.data.maxPages ?? 20, maxItems: parsed.data.maxItems ?? Number(process.env.TMDB_DAILY_MAX_ITEMS ?? 500), includeSeries: true, includeMovies: true } },
-      );
+      ));
       return Response.json({ scheduled: true, status: await getIngestionStatus() });
     }
     if (parsed.data.action === "disable-schedule") {
-      await queue.removeJobScheduler("tmdb-scheduled-daily");
+      await withQueueTimeout(() => queue.removeJobScheduler("tmdb-scheduled-daily"));
       return Response.json({ scheduled: false, status: await getIngestionStatus() });
     }
-    if (parsed.data.action === "pause") await queue.pause();
-    if (parsed.data.action === "resume") await queue.resume();
+    if (parsed.data.action === "pause") await withQueueTimeout(() => queue.pause());
+    if (parsed.data.action === "resume") await withQueueTimeout(() => queue.resume());
     if (parsed.data.action === "retry-failed") {
-      await queue.retryJobs({ count: 100, state: "failed" });
+      await withQueueTimeout(() => queue.retryJobs({ count: 100, state: "failed" }));
     }
     return Response.json({ status: await getIngestionStatus() });
   } catch (error) {
+    if (error instanceof QueueUnavailableError) {
+      return Response.json({ error: error.message }, { status: 503 });
+    }
     return Response.json(
       { error: error instanceof Error ? error.message : "Ingestion action failed." },
       { status: 500 },
