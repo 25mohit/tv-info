@@ -7,6 +7,30 @@ export type EmailTemplate = {
   html: string;
 };
 
+type EmailAction = { label: string; url: string };
+type EmailLayout = {
+  preheader: string;
+  eyebrow: string;
+  title: string;
+  body: string;
+  action?: EmailAction;
+  callout?: { title: string; text: string };
+  footerNote?: string;
+};
+
+const BRAND_SITE = "https://tvinfo.space";
+const COLORS = {
+  canvas: "#f4f1eb",
+  card: "#ffffff",
+  ink: "#191820",
+  muted: "#6f6b73",
+  subtle: "#8d8890",
+  border: "#e7e1d8",
+  dark: "#17161e",
+  amber: "#d99a2b",
+  amberWash: "#fff8e8",
+} as const;
+
 function escapeHtml(value: string) {
   return value.replace(/[&<>"]/g, (character) => ({
     "&": "&amp;",
@@ -16,50 +40,177 @@ function escapeHtml(value: string) {
   })[character] ?? character);
 }
 
-function layout(title: string, body: string, action?: { label: string; url: string }) {
-  const button = action
-    ? `<p style="margin:28px 0"><a href="${escapeHtml(action.url)}" style="display:inline-block;border-radius:8px;background:#111827;color:#ffffff;padding:12px 18px;text-decoration:none;font-weight:600">${escapeHtml(action.label)}</a></p>`
-    : "";
-  return `<!doctype html><html><body style="margin:0;background:#f4f4f5;font-family:Arial,sans-serif;color:#18181b"><div style="max-width:560px;margin:0 auto;padding:32px 16px"><div style="border:1px solid #e4e4e7;border-radius:12px;background:#ffffff;padding:28px"><p style="margin:0 0 22px;font-size:20px;font-weight:700">tvinfo</p><h1 style="margin:0 0 16px;font-size:24px">${escapeHtml(title)}</h1>${body}${button}<p style="margin:28px 0 0;color:#71717a;font-size:12px;line-height:1.5">If you did not request this email, you can safely ignore it.</p></div></div></body></html>`;
+function safeName(name: string) {
+  return escapeHtml(name.trim() || "there");
 }
 
+function button(action: EmailAction) {
+  const url = escapeHtml(action.url);
+  const label = escapeHtml(action.label);
+  return `
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 28px">
+      <tr>
+        <td bgcolor="${COLORS.amber}" style="border-radius:10px;background:${COLORS.amber}">
+          <a href="${url}" target="_blank" style="display:inline-block;padding:14px 22px;border:1px solid ${COLORS.amber};border-radius:10px;color:${COLORS.dark};font-family:Arial,Helvetica,sans-serif;font-size:15px;font-weight:700;line-height:20px;text-decoration:none">${label}&nbsp;&nbsp;→</a>
+        </td>
+      </tr>
+    </table>`;
+}
+
+function fallbackLink(action: EmailAction) {
+  const url = escapeHtml(action.url);
+  return `
+    <div style="margin:0 0 28px;padding:16px 18px;border:1px solid ${COLORS.border};border-radius:10px;background:#faf9f7">
+      <p style="margin:0 0 7px;color:${COLORS.muted};font-family:Arial,Helvetica,sans-serif;font-size:12px;font-weight:700;letter-spacing:.04em;line-height:18px;text-transform:uppercase">Button not working?</p>
+      <p style="margin:0;color:${COLORS.subtle};font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:18px">Copy and paste this secure link into your browser:</p>
+      <p style="margin:7px 0 0;word-break:break-all"><a href="${url}" target="_blank" style="color:#9a6717;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:18px;text-decoration:underline">${url}</a></p>
+    </div>`;
+}
+
+function callout(content: NonNullable<EmailLayout["callout"]>) {
+  return `
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 28px;border-collapse:separate">
+      <tr>
+        <td width="4" bgcolor="${COLORS.amber}" style="width:4px;border-radius:4px 0 0 4px"></td>
+        <td style="padding:14px 16px;border:1px solid #f0dfb8;border-left:0;border-radius:0 8px 8px 0;background:${COLORS.amberWash}">
+          <p style="margin:0 0 3px;color:${COLORS.ink};font-family:Arial,Helvetica,sans-serif;font-size:13px;font-weight:700;line-height:19px">${escapeHtml(content.title)}</p>
+          <p style="margin:0;color:${COLORS.muted};font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:20px">${escapeHtml(content.text)}</p>
+        </td>
+      </tr>
+    </table>`;
+}
+
+function layout(input: EmailLayout) {
+  const currentYear = new Date().getUTCFullYear();
+  const actionMarkup = input.action ? `${button(input.action)}${fallbackLink(input.action)}` : "";
+  const calloutMarkup = input.callout ? callout(input.callout) : "";
+  return `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="x-apple-disable-message-reformatting">
+    <meta name="color-scheme" content="light">
+    <meta name="supported-color-schemes" content="light">
+    <title>${escapeHtml(input.title)}</title>
+    <style>
+      body,table,td,a{-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%}
+      table,td{mso-table-lspace:0;mso-table-rspace:0}
+      img{-ms-interpolation-mode:bicubic;border:0;display:block;height:auto;line-height:100%;outline:none;text-decoration:none}
+      table{border-collapse:collapse!important}
+      body{height:100%!important;margin:0!important;padding:0!important;width:100%!important}
+      a[x-apple-data-detectors]{color:inherit!important;text-decoration:none!important}
+      @media screen and (max-width:620px){.email-shell{padding:20px 12px!important}.email-card{border-radius:14px!important}.email-header{padding:24px!important}.email-content{padding:30px 24px 24px!important}.email-title{font-size:28px!important;line-height:34px!important}.email-footer{padding:22px 16px!important}}
+    </style>
+  </head>
+  <body style="margin:0!important;padding:0!important;background:${COLORS.canvas}">
+    <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;mso-hide:all">${escapeHtml(input.preheader)}&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;</div>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${COLORS.canvas}" style="width:100%;background:${COLORS.canvas}">
+      <tr>
+        <td class="email-shell" align="center" style="padding:40px 16px">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px">
+            <tr>
+              <td class="email-card" style="overflow:hidden;border:1px solid ${COLORS.border};border-radius:18px;background:${COLORS.card};box-shadow:0 12px 34px rgba(28,24,18,.08)">
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                  <tr>
+                    <td class="email-header" bgcolor="${COLORS.dark}" style="padding:27px 34px;border-top:4px solid ${COLORS.amber};background:${COLORS.dark}">
+                      <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                        <tr>
+                          <td style="padding-right:12px">
+                            <a href="${BRAND_SITE}" target="_blank" style="text-decoration:none"><img src="${BRAND_SITE}/icon.svg" width="38" height="38" alt="" style="width:38px;height:38px;border-radius:9px"></a>
+                          </td>
+                          <td>
+                            <a href="${BRAND_SITE}" target="_blank" style="color:#ffffff;font-family:Arial,Helvetica,sans-serif;font-size:21px;font-weight:800;letter-spacing:-.5px;line-height:26px;text-decoration:none">tvinfo</a>
+                            <p style="margin:1px 0 0;color:#aaa6b1;font-family:Arial,Helvetica,sans-serif;font-size:11px;letter-spacing:.08em;line-height:15px;text-transform:uppercase">Your screen companion</p>
+                          </td>
+                        </tr>
+                      </table>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td class="email-content" style="padding:38px 38px 32px">
+                      <p style="margin:0 0 12px;color:#a36d15;font-family:Arial,Helvetica,sans-serif;font-size:11px;font-weight:800;letter-spacing:.14em;line-height:16px;text-transform:uppercase">${escapeHtml(input.eyebrow)}</p>
+                      <h1 class="email-title" style="margin:0 0 20px;color:${COLORS.ink};font-family:Arial,Helvetica,sans-serif;font-size:32px;font-weight:800;letter-spacing:-.8px;line-height:39px">${escapeHtml(input.title)}</h1>
+                      ${input.body}
+                      ${actionMarkup}
+                      ${calloutMarkup}
+                      <p style="margin:0;padding-top:24px;border-top:1px solid ${COLORS.border};color:${COLORS.subtle};font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:19px">${escapeHtml(input.footerNote || "This is an automated transactional email from tvinfo. Please do not reply.")}</p>
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+            <tr>
+              <td class="email-footer" align="center" style="padding:26px 20px">
+                <p style="margin:0 0 8px;color:${COLORS.muted};font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:18px">Discover what to watch. Remember what you loved.</p>
+                <p style="margin:0;color:${COLORS.subtle};font-family:Arial,Helvetica,sans-serif;font-size:11px;line-height:18px">© ${currentYear} tvinfo&nbsp;&nbsp;·&nbsp;&nbsp;<a href="${BRAND_SITE}" target="_blank" style="color:${COLORS.muted};text-decoration:underline">tvinfo.space</a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="${BRAND_SITE}/privacy" target="_blank" style="color:${COLORS.muted};text-decoration:underline">Privacy</a></p>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>`;
+}
+
+const paragraphStyle = `margin:0 0 18px;color:${COLORS.muted};font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:24px`;
+
 export function verificationEmail(name: string, url: string): EmailTemplate {
-  const safeName = escapeHtml(name || "there");
+  const recipient = safeName(name);
   return {
     type: "email-verification",
-    subject: "Verify your tvinfo email address",
-    text: `Hi ${name || "there"},\n\nVerify your email address to finish setting up your tvinfo account:\n${url}\n\nThis link expires in one hour.`,
-    html: layout(
-      "Verify your email address",
-      `<p style="line-height:1.6">Hi ${safeName},</p><p style="line-height:1.6">Verify your email address to finish setting up your tvinfo account. This link expires in one hour.</p>`,
-      { label: "Verify email", url },
-    ),
+    subject: "Confirm your email address | tvinfo",
+    text: `Hi ${name.trim() || "there"},\n\nWelcome to tvinfo. Confirm your email address to finish setting up your account:\n${url}\n\nThis secure link expires in 60 minutes. If you did not create a tvinfo account, you can ignore this email.`,
+    html: layout({
+      preheader: "One quick step to finish setting up your tvinfo account.",
+      eyebrow: "Account verification",
+      title: "Confirm your email",
+      body: `<p style="${paragraphStyle}">Hi ${recipient},</p><p style="${paragraphStyle}">You’re one step away from your tvinfo account. Confirm your email address to securely sync your watchlist, favourites, and ratings across devices.</p>`,
+      action: { label: "Confirm email address", url },
+      callout: {
+        title: "This link expires in 60 minutes",
+        text: "If you didn’t create a tvinfo account, no action is needed—you can safely ignore this email.",
+      },
+      footerNote: "For your security, tvinfo will never ask you to share your password by email.",
+    }),
   };
 }
 
 export function welcomeEmail(name: string): EmailTemplate {
-  const safeName = escapeHtml(name || "there");
+  const recipient = safeName(name);
   return {
     type: "welcome",
-    subject: "Welcome to tvinfo",
-    text: `Hi ${name || "there"},\n\nYour email is verified. Your tvinfo account is ready to use.`,
-    html: layout(
-      "Welcome to tvinfo",
-      `<p style="line-height:1.6">Hi ${safeName},</p><p style="line-height:1.6">Your email is verified. Your account is ready, and your watchlist can now stay synced across devices.</p>`,
-    ),
+    subject: "You’re all set — welcome to tvinfo",
+    text: `Hi ${name.trim() || "there"},\n\nYour email is verified and your tvinfo account is ready. Build your watchlist, discover films and series, and keep everything synced across devices.\n\nOpen tvinfo: ${BRAND_SITE}`,
+    html: layout({
+      preheader: "Your tvinfo account is verified and ready to explore.",
+      eyebrow: "Welcome aboard",
+      title: "Your watchlist starts here",
+      body: `<p style="${paragraphStyle}">Hi ${recipient},</p><p style="${paragraphStyle}">Your email is verified and your account is ready. Explore films and series, save what catches your eye, and keep your watchlist organised everywhere.</p><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 28px"><tr><td style="padding:14px 0;border-top:1px solid ${COLORS.border};color:${COLORS.ink};font-family:Arial,Helvetica,sans-serif;font-size:14px;font-weight:700">01&nbsp;&nbsp;Discover your next favourite</td></tr><tr><td style="padding:14px 0;border-top:1px solid ${COLORS.border};color:${COLORS.ink};font-family:Arial,Helvetica,sans-serif;font-size:14px;font-weight:700">02&nbsp;&nbsp;Build a personal watchlist</td></tr><tr><td style="padding:14px 0;border-top:1px solid ${COLORS.border};border-bottom:1px solid ${COLORS.border};color:${COLORS.ink};font-family:Arial,Helvetica,sans-serif;font-size:14px;font-weight:700">03&nbsp;&nbsp;Keep it synced across devices</td></tr></table>`,
+      action: { label: "Explore tvinfo", url: BRAND_SITE },
+      footerNote: "You received this email because your tvinfo account was successfully verified.",
+    }),
   };
 }
 
 export function passwordResetEmail(name: string, url: string): EmailTemplate {
-  const safeName = escapeHtml(name || "there");
+  const recipient = safeName(name);
   return {
     type: "password-reset",
     subject: "Reset your tvinfo password",
-    text: `Hi ${name || "there"},\n\nUse this link to reset your tvinfo password:\n${url}\n\nThis link expires in one hour.`,
-    html: layout(
-      "Reset your password",
-      `<p style="line-height:1.6">Hi ${safeName},</p><p style="line-height:1.6">Use the button below to choose a new password. This link expires in one hour.</p>`,
-      { label: "Reset password", url },
-    ),
+    text: `Hi ${name.trim() || "there"},\n\nWe received a request to reset your tvinfo password. Choose a new password using this secure link:\n${url}\n\nThis link expires in 60 minutes. If you did not request a reset, ignore this email—your password will remain unchanged.`,
+    html: layout({
+      preheader: "Use this secure link to choose a new tvinfo password.",
+      eyebrow: "Security request",
+      title: "Reset your password",
+      body: `<p style="${paragraphStyle}">Hi ${recipient},</p><p style="${paragraphStyle}">We received a request to reset the password for your tvinfo account. Use the secure button below to choose a new one.</p>`,
+      action: { label: "Choose a new password", url },
+      callout: {
+        title: "This link expires in 60 minutes",
+        text: "If you didn’t request a password reset, ignore this email. Your current password will remain unchanged.",
+      },
+      footerNote: "For your security, never forward this email or share its reset link with anyone.",
+    }),
   };
 }

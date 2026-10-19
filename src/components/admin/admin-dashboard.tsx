@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowDown, ArrowUp, ArrowUpDown, BarChart3, ChevronLeft, ChevronRight, Database, Eye, Film, Heart, LayoutTemplate, LoaderCircle, Mail, Pencil, Plus, RefreshCw, Search, Trash2, Tv, UserRound, Users } from "lucide-react";
+import { Activity, ArrowDown, ArrowUp, ArrowUpDown, BarChart3, ChevronLeft, ChevronRight, Database, Eye, Film, Heart, LayoutTemplate, LoaderCircle, Mail, Pencil, Plus, RefreshCw, Search, Trash2, Tv, UserRound, Users } from "lucide-react";
 
 import { CatalogControls } from "@/components/admin/catalog-controls";
 import { CollectionsManager } from "@/components/admin/collections-manager";
@@ -33,7 +33,7 @@ const ADMIN_TABS = [
   { value: "dashboard", label: "Dashboard", icon: <BarChart3 /> },
   { value: "catalog", label: "Catalog", icon: <Database /> },
   { value: "homepage", label: "Homepage", icon: <LayoutTemplate /> },
-  { value: "operations", label: "Data operations", icon: <RefreshCw /> },
+  { value: "operations", label: "Automation activity", icon: <Activity /> },
   { value: "email", label: "Email", icon: <Mail /> },
 ];
 const CATALOG_TABS = [

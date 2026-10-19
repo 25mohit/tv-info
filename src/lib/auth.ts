@@ -86,7 +86,12 @@ async function createAuth() {
 let authPromise: ReturnType<typeof createAuth> | undefined;
 
 export function getAuth(): ReturnType<typeof createAuth> {
-  authPromise ??= createAuth();
+  authPromise ??= createAuth().catch((error) => {
+    // createAuth connects to MongoDB. Let a later request retry when a
+    // temporary database/network failure caused initialization to reject.
+    authPromise = undefined;
+    throw error;
+  });
   return authPromise;
 }
 

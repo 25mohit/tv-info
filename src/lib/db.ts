@@ -31,7 +31,13 @@ function createClient(): MongoClient {
 
 export function getMongoClient(): Promise<MongoClient> {
   if (!global.__tvinfoMongoClientPromise) {
-    global.__tvinfoMongoClientPromise = createClient().connect();
+    global.__tvinfoMongoClientPromise = createClient().connect().catch((error) => {
+      // Do not permanently cache a rejected connection. Atlas allowlist,
+      // DNS, VPN, and brief network failures should recover on the next
+      // request without requiring the Next.js process to be restarted.
+      global.__tvinfoMongoClientPromise = undefined;
+      throw error;
+    });
   }
   return global.__tvinfoMongoClientPromise;
 }

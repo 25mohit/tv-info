@@ -9,7 +9,10 @@ import { Button } from "@/components/ui/button";
 import { getTrendingContent } from "@/lib/data";
 
 export async function SiteHeader() {
-  const searchSuggestions = await getTrendingContent(18);
+  // The global shell should still render when Atlas is temporarily
+  // unreachable. Database-backed pages and account actions can then show
+  // their own scoped state instead of the header crashing the entire route.
+  const searchSuggestions = await getTrendingContent(18).catch(() => []);
   return (
     <header className="sticky top-0 z-50 border-b bg-background/90 backdrop-blur supports-backdrop-filter:bg-background/70">
       {/* Brand accent line */}
