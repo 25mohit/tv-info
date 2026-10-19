@@ -34,7 +34,6 @@ Resources:
         - arm64
       MemorySize: 512
       Timeout: 300
-      ReservedConcurrentExecutions: 1
       Environment:
         Variables:
           MONGODB_URI: !Ref MongoDbUri

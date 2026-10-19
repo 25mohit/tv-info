@@ -31,9 +31,12 @@ Use these guided-deploy answers:
   local `samconfig.toml`)
 
 The template creates one ARM64 Node.js 22 Lambda, one 09:00 Asia/Kolkata daily
-schedule, a concurrency limit of one, and seven-day CloudWatch log retention.
-The code also enforces a MongoDB daily lock and caps each run to 50 items even
-if an environment variable is accidentally set higher.
+schedule, and seven-day CloudWatch log retention. The scheduler invokes only
+one target, while the code enforces a MongoDB daily lock to prevent overlapping
+runs and caps each run to 50 items even if an environment variable is
+accidentally set higher. Reserved concurrency is intentionally not configured
+because new AWS accounts can have a regional concurrency quota of 10, and AWS
+does not permit a reservation that reduces unreserved concurrency below 10.
 
 To test once without waiting for the schedule:
 
@@ -132,8 +135,8 @@ not fixed without paid VPC/NAT infrastructure.
 
 ## Cost guards
 
-- Lambda reserved concurrency is `1`, timeout is five minutes, memory is 512
-  MB, and the daily item cap defaults to `10`.
+- Lambda timeout is five minutes, memory is 512 MB, and the daily item cap
+  defaults to `10`.
 - The schedule invokes once per day and retries only once.
 - The daily database lock prevents duplicate processing.
 - TMDB requests run sequentially at four requests per second or less.
