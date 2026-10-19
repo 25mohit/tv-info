@@ -6,13 +6,8 @@ import { AccountMenu } from "@/components/auth/account-menu";
 import { SectionNav } from "@/components/layout/nav-links";
 import { SearchCommand } from "@/components/search/search-command";
 import { Button } from "@/components/ui/button";
-import { getTrendingContent } from "@/lib/data";
 
-export async function SiteHeader() {
-  // The global shell should still render when Atlas is temporarily
-  // unreachable. Database-backed pages and account actions can then show
-  // their own scoped state instead of the header crashing the entire route.
-  const searchSuggestions = await getTrendingContent(18).catch(() => []);
+export function SiteHeader() {
   return (
     <header className="sticky top-0 z-50 border-b bg-background/90 backdrop-blur supports-backdrop-filter:bg-background/70">
       {/* Brand accent line */}
@@ -36,7 +31,7 @@ export async function SiteHeader() {
         </Link>
 
         <div className="flex justify-end sm:justify-center">
-          <SearchCommand initialSuggestions={searchSuggestions} />
+          <SearchCommand initialSuggestions={[]} />
         </div>
 
         <div className="flex items-center gap-1.5">
