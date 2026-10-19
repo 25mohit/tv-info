@@ -261,7 +261,7 @@ async function processItem(db, runId, descriptor) {
   await db.collection("tmdbImportItems").updateOne(
     { runId, jobKey },
     {
-      $setOnInsert: { createdAt: startedAt, apiRequests: 0, attempts: 0 },
+      $setOnInsert: { createdAt: startedAt, apiRequests: 0 },
       $set: { runId, jobId, jobKey, entityType, tmdbId, status: "processing", stage: "fetch-details", startedAt, updatedAt: startedAt },
       $inc: { attempts: 1 },
     },
