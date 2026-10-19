@@ -49,6 +49,26 @@ export async function getDb(): Promise<Db> {
   return client.db(process.env.MONGODB_DB_NAME?.trim() || DB_NAME);
 }
 
+async function ensureTtlIndex(db: Db, collectionName: string): Promise<void> {
+  const collection = db.collection(collectionName);
+  try {
+    await collection.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+  } catch (error) {
+    const conflict = error as { code?: number; codeName?: string };
+    if (conflict.code !== 85 && conflict.codeName !== "IndexOptionsConflict") throw error;
+
+    const existing = (await collection.indexes()).find(
+      (index) => index.name === "expiresAt_1" && index.expireAfterSeconds !== 0,
+    );
+    if (!existing?.name) throw error;
+
+    // Legacy deployments used a normal, non-unique expiresAt index. It is
+    // solely a log-retention index, so replace it with the intended TTL index.
+    await collection.dropIndex(existing.name);
+    await collection.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+  }
+}
+
 async function createAppIndexes(): Promise<void> {
   const db = await getDb();
   for (const name of ["series", "people", "movies"]) {
@@ -65,6 +85,8 @@ async function createAppIndexes(): Promise<void> {
       }
     }
   }
+  await ensureTtlIndex(db, "tmdbApiRequests");
+  await ensureTtlIndex(db, "emailMessages");
   await Promise.all([
     db.collection("series").createIndex({ id: 1 }, { unique: true }),
     db.collection("series").createIndex({ publicId: 1 }, { unique: true }),
@@ -157,7 +179,6 @@ async function createAppIndexes(): Promise<void> {
     db.collection("tmdbImportState").createIndex({ entityType: 1, tmdbId: 1 }),
     db.collection("tmdbApiRequests").createIndex({ requestedAt: -1 }),
     db.collection("tmdbApiRequests").createIndex({ runId: 1, requestedAt: -1 }),
-    db.collection("tmdbApiRequests").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
     db.collection("tmdbUsageDaily").createIndex({ day: 1 }, { unique: true }),
     db.collection("emailMessages").createIndex({ emailId: 1 }, { unique: true }),
     db.collection("emailMessages").createIndex(
@@ -167,7 +188,6 @@ async function createAppIndexes(): Promise<void> {
     db.collection("emailMessages").createIndex({ createdAt: -1 }),
     db.collection("emailMessages").createIndex({ status: 1, createdAt: -1 }),
     db.collection("emailMessages").createIndex({ type: 1, createdAt: -1 }),
-    db.collection("emailMessages").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
   ]);
 }
 

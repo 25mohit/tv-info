@@ -33,18 +33,39 @@ async function database() {
   return client.db(process.env.MONGODB_DB_NAME?.trim() || undefined);
 }
 
+async function ensureTtlIndex(db, collectionName) {
+  const collection = db.collection(collectionName);
+  try {
+    await collection.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+  } catch (error) {
+    if (error?.code !== 85 && error?.codeName !== "IndexOptionsConflict") throw error;
+
+    const existing = (await collection.indexes()).find(
+      (index) => index.name === "expiresAt_1" && index.expireAfterSeconds !== 0,
+    );
+    if (!existing) throw error;
+
+    // Older deployments created this as a normal, non-unique index. Replacing
+    // it is safe: it is used only to expire audit logs, not to enforce data
+    // integrity. MongoDB readWrite users can manage indexes without dbAdmin.
+    await collection.dropIndex(existing.name);
+    await collection.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+  }
+}
+
 async function ensureIndexes(db) {
-  indexesPromise ??= Promise.all([
-    db.collection("tmdbImportRuns").createIndex({ runId: 1 }, { unique: true }),
-    db.collection("tmdbImportRuns").createIndex({ startedAt: -1 }),
-    db.collection("tmdbImportItems").createIndex({ runId: 1, jobKey: 1 }, { unique: true }),
-    db.collection("tmdbApiRequests").createIndex({ runId: 1, requestedAt: -1 }),
-    db.collection("tmdbApiRequests").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
-    db.collection("tmdbUsageDaily").createIndex({ day: 1 }, { unique: true }),
-  ]).catch((error) => {
-    indexesPromise = undefined;
-    throw error;
-  });
+  indexesPromise ??= ensureTtlIndex(db, "tmdbApiRequests")
+    .then(() => Promise.all([
+      db.collection("tmdbImportRuns").createIndex({ runId: 1 }, { unique: true }),
+      db.collection("tmdbImportRuns").createIndex({ startedAt: -1 }),
+      db.collection("tmdbImportItems").createIndex({ runId: 1, jobKey: 1 }, { unique: true }),
+      db.collection("tmdbApiRequests").createIndex({ runId: 1, requestedAt: -1 }),
+      db.collection("tmdbUsageDaily").createIndex({ day: 1 }, { unique: true }),
+    ]))
+    .catch((error) => {
+      indexesPromise = undefined;
+      throw error;
+    });
   await indexesPromise;
 }
 
