@@ -23,7 +23,9 @@ function createClient(): MongoClient {
 
   return new MongoClient(uri, {
     appName: "tvinfo",
-    maxPoolSize: 20,
+    // Keep the serverless connection footprint small. The client is reused for
+    // warm SSR invocations through the global promise above.
+    maxPoolSize: 5,
     minPoolSize: 0,
     serverSelectionTimeoutMS: 5_000,
   });

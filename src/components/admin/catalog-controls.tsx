@@ -39,7 +39,7 @@ type UsageMetric = "all" | "requests" | "successful" | "failed" | "rateLimited";
 const EMPTY_STATUS: AdminStatus = {
   runs: [], usage: [],
   services: { database: "connected", tmdbConfigured: false, auditLog: "active" },
-  automation: { enabled: false, schedule: "0 9 * * *", timezone: "Asia/Kolkata", maxItems: 500, scheduler: "external", latestRun: null },
+  automation: { enabled: false, schedule: "0 9 * * *", timezone: "Asia/Kolkata", maxItems: 10, scheduler: "external", latestRun: null },
 };
 const PAGE_SIZES = [5, 10, 20, 50];
 const USAGE_METRICS: { key: UsageMetric; label: string; color: string }[] = [

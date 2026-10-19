@@ -18,7 +18,6 @@ import { RatingBadge } from "@/components/shared/rating-badge";
 import { Section } from "@/components/shared/section";
 import { EntityEngagement } from "@/components/shared/entity-engagement";
 import {
-  getAllSeriesSlugs,
   getRelatedSeries,
   getSeasons,
   getSeriesByPublicId,
@@ -44,11 +43,6 @@ type SeriesRouteParams = { slug: string; publicId?: string };
 
 async function resolveSeries({ slug, publicId }: SeriesRouteParams) {
   return publicId ? getSeriesByPublicId(publicId) : getSeriesBySlug(slug);
-}
-
-export async function generateStaticParams() {
-  const slugs = await getAllSeriesSlugs();
-  return slugs.map((slug) => ({ slug }));
 }
 
 export async function generateMetadata({

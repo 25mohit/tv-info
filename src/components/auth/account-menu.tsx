@@ -1,7 +1,8 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
-import { LogOut, Shield, UserRound } from "lucide-react";
+import { LoaderCircle, LogOut, Shield, UserRound } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -16,6 +17,20 @@ import { signOut, useSession } from "@/lib/auth-client";
 
 export function AccountMenu() {
   const { data: session, isPending } = useSession();
+  const [signingOut, setSigningOut] = useState(false);
+
+  async function handleSignOut() {
+    if (signingOut) return;
+    setSigningOut(true);
+    const result = await signOut();
+    if (result.error) {
+      setSigningOut(false);
+      return;
+    }
+    // A hard replacement clears the client router cache and all in-memory
+    // admin data, while also removing /admin from browser history.
+    window.location.replace("/");
+  }
 
   if (isPending) {
     return <div className="hidden h-8 w-16 animate-pulse rounded-md bg-muted sm:block" />;
@@ -62,9 +77,9 @@ export function AccountMenu() {
           </DropdownMenuItem>
         ) : null}
         <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={() => void signOut()}>
-          <LogOut className="size-4" aria-hidden />
-          Sign out
+        <DropdownMenuItem disabled={signingOut} onSelect={() => void handleSignOut()}>
+          {signingOut ? <LoaderCircle className="size-4 animate-spin" aria-hidden /> : <LogOut className="size-4" aria-hidden />}
+          {signingOut ? "Signing out…" : "Sign out"}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

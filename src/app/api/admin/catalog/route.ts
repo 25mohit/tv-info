@@ -1,21 +1,12 @@
 import { revalidateTag } from "next/cache";
-import { headers } from "next/headers";
 import { z } from "zod";
 
-import { getAuth } from "@/lib/auth";
+import { isAdminRequest } from "@/lib/admin-auth";
 import { seedCatalog } from "@/lib/catalog-admin";
-import { getDb, isDatabaseConfigured } from "@/lib/db";
-import { isAdminSession } from "@/lib/session";
-
-async function authorize() {
-  if (!isDatabaseConfigured()) return false;
-  const auth = await getAuth();
-  const session = await auth.api.getSession({ headers: await headers() });
-  return isAdminSession(session);
-}
+import { getDb } from "@/lib/db";
 
 export async function GET() {
-  if (!(await authorize())) {
+  if (!(await isAdminRequest())) {
     return Response.json({ error: "Forbidden" }, { status: 403 });
   }
   const db = await getDb();
@@ -29,7 +20,7 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  if (!(await authorize())) {
+  if (!(await isAdminRequest())) {
     return Response.json({ error: "Forbidden" }, { status: 403 });
   }
   const parsed = z
@@ -46,10 +37,10 @@ export async function POST(request: Request) {
       );
     }
     const result = await seedCatalog();
-    revalidateTag("series", "max");
-    revalidateTag("movies", "max");
-    revalidateTag("people", "max");
-    revalidateTag("credits", "max");
+    revalidateTag("series");
+    revalidateTag("movies");
+    revalidateTag("people");
+    revalidateTag("credits");
     return Response.json({ result });
   } catch (error) {
     return Response.json(

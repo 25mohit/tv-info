@@ -35,7 +35,7 @@ export async function POST(request: Request) {
   const now = new Date();
   const document: CuratedCollection = { ...parsed.data, description: parsed.data.description || undefined, id: crypto.randomUUID(), createdAt: now, updatedAt: now };
   try { await (await getDb()).collection<CuratedCollection>("collections").insertOne(document); } catch (error) { if ((error as { code?: number }).code === 11000) return Response.json({ error: "That collection URL is already in use." }, { status: 409 }); throw error; }
-  revalidateTag("homepage-collections", "max");
+  revalidateTag("homepage-collections");
   return Response.json({ item: document }, { status: 201 });
 }
 
@@ -46,7 +46,7 @@ export async function PATCH(request: Request) {
   try {
     const item = await (await getDb()).collection<CuratedCollection>("collections").findOneAndUpdate({ id: parsed.data.id }, { $set: { ...parsed.data.data, description: parsed.data.data.description || undefined, updatedAt: new Date() } }, { returnDocument: "after", projection: { _id: 0 } });
     if (!item) return Response.json({ error: "Collection not found" }, { status: 404 });
-    revalidateTag("homepage-collections", "max"); return Response.json({ item });
+    revalidateTag("homepage-collections"); return Response.json({ item });
   } catch (error) { if ((error as { code?: number }).code === 11000) return Response.json({ error: "That collection URL is already in use." }, { status: 409 }); throw error; }
 }
 
@@ -56,5 +56,5 @@ export async function DELETE(request: Request) {
   if (!parsed.success) return Response.json({ error: "Invalid collection" }, { status: 400 });
   const result = await (await getDb()).collection("collections").deleteOne({ id: parsed.data.id });
   if (!result.deletedCount) return Response.json({ error: "Collection not found" }, { status: 404 });
-  revalidateTag("homepage-collections", "max"); return Response.json({ ok: true });
+  revalidateTag("homepage-collections"); return Response.json({ ok: true });
 }

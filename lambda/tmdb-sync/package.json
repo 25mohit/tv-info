@@ -1,0 +1,9 @@
+{
+  "name": "tvinfo-tmdb-sync",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "mongodb": "^7.5.0"
+  }
+}

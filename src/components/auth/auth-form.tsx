@@ -96,6 +96,16 @@ export function AuthForm({ mode }: AuthFormProps) {
       setPending(false);
       return;
     }
+    if (
+      mode === "login" &&
+      result.data &&
+      "twoFactorRedirect" in result.data &&
+      result.data.twoFactorRedirect
+    ) {
+      // Better Auth removed the provisional password session and its client
+      // plugin is navigating to /admin/verify. Do not enter the normal app.
+      return;
+    }
     if (mode === "register" && !result.data?.token) {
       setSuccess("Account created. Check your inbox to verify your email before signing in.");
       setPending(false);

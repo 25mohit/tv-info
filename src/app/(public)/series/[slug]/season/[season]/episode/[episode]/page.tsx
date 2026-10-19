@@ -9,7 +9,6 @@ import { PosterImage } from "@/components/shared/poster-image";
 import { RatingBadge } from "@/components/shared/rating-badge";
 import { StillImage } from "@/components/shared/still-image";
 import {
-  getAllEpisodeParams,
   getEpisode,
   getSeasonWithEpisodes,
   getSeriesByPublicId,
@@ -26,10 +25,6 @@ interface EpisodeRouteParams {
   publicId?: string;
   season: string;
   episode: string;
-}
-
-export async function generateStaticParams() {
-  return getAllEpisodeParams();
 }
 
 function parsePositiveInt(raw: string): number | null {

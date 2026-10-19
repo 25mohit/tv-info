@@ -7,17 +7,12 @@ import { GenrePill } from "@/components/shared/genre-pill";
 import { PosterImage } from "@/components/shared/poster-image";
 import { RatingBadge } from "@/components/shared/rating-badge";
 import { Badge } from "@/components/ui/badge";
-import { getAllMovieParams, getMovieByPublicId, listGenres } from "@/lib/data";
+import { getMovieByPublicId, listGenres } from "@/lib/data";
 import { movieUrl } from "@/lib/entity-url";
 import { formatDate, formatRuntime } from "@/lib/format";
 import { countryLabel, industryLabel, languageLabel } from "@/lib/catalog-labels";
 
 type Params = { slug: string; publicId: string };
-
-export async function generateStaticParams() {
-  const movies = await getAllMovieParams();
-  return movies.length ? movies : [{ slug: "catalog-sample", publicId: "mov_catalogsample" }];
-}
 
 export async function generateMetadata({ params }: { params: Promise<Params> }): Promise<Metadata> {
   const movie = await getMovieByPublicId((await params).publicId);

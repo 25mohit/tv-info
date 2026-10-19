@@ -81,8 +81,8 @@ const cleanEmpty = (data: Record<string, unknown>) => Object.fromEntries(
 );
 
 function cacheTags(type: z.infer<typeof entityType>, id?: string) {
-  revalidateTag(type === "person" ? "people" : `${type}s`, "max");
-  if (id) revalidateTag(`${type}:${id}`, "max");
+  revalidateTag(type === "person" ? "people" : `${type}s`);
+  if (id) revalidateTag(`${type}:${id}`);
 }
 
 export async function GET(request: Request) {
@@ -225,7 +225,7 @@ export async function DELETE(request: Request) {
   }
   await Promise.all([db.collection("pageViews").deleteMany({ entityType: parsed.data.entityType, entityId: parsed.data.id }), db.collection("likes").deleteMany({ entityType: parsed.data.entityType, entityId: parsed.data.id })]);
   await db.collection<CuratedCollection>("collections").updateMany({}, { $pull: { entityRefs: { entityType: parsed.data.entityType, entityId: parsed.data.id } } });
-  revalidateTag("homepage-collections", "max");
+  revalidateTag("homepage-collections");
   cacheTags(parsed.data.entityType, parsed.data.id);
   return Response.json({ ok: true });
 }

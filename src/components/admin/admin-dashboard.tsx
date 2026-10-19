@@ -16,6 +16,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import { useSession } from "@/lib/auth-client";
 
 type EntityType = "series" | "person" | "movie";
 type CatalogSort = "record" | "views" | "likes";
@@ -221,8 +222,26 @@ function CatalogManager() {
   </div>;
 }
 
-export function AdminDashboard() {
+function AdminDashboardContent() {
   const [section, setSection] = useState("dashboard");
   const contentClass = "data-active:animate-in data-active:fade-in-0 data-active:slide-in-from-bottom-1 data-active:duration-300 motion-reduce:data-active:animate-none";
   return <Tabs value={section} onValueChange={setSection} className="space-y-6"><AnimatedTabsList value={section} variant="line" items={ADMIN_TABS} /><TabsContent value="dashboard" className={contentClass}><AnalyticsDashboard /></TabsContent><TabsContent value="catalog" className={contentClass}><CatalogManager /></TabsContent><TabsContent value="homepage" className={contentClass}><CollectionsManager /></TabsContent><TabsContent value="operations" className={contentClass}><div className="w-full min-w-0"><CatalogControls /></div></TabsContent><TabsContent value="email" className={contentClass}><EmailActivity /></TabsContent></Tabs>;
+}
+
+export function AdminDashboard({ expectedUserId }: { expectedUserId: string }) {
+  const { data: session, isPending } = useSession();
+  // The server has already authorized this exact user in app/admin/page.tsx.
+  // Matching the session id here also rejects logout and account switching.
+  const isAuthorizedSession = session?.user.id === expectedUserId;
+
+  useEffect(() => {
+    if (isPending || isAuthorizedSession) return;
+    window.location.replace(session ? "/" : "/login?callbackUrl=/admin");
+  }, [isAuthorizedSession, isPending, session]);
+
+  if (isPending) {
+    return <div className="h-64 animate-pulse rounded-xl bg-muted" aria-label="Checking administrator session" />;
+  }
+  if (!isAuthorizedSession) return null;
+  return <AdminDashboardContent />;
 }

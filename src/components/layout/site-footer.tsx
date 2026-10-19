@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { Tv } from "lucide-react";
-import { cacheLife } from "next/cache";
 
 import { ThemeSwitcher } from "@/components/layout/theme-switcher";
 
@@ -17,8 +16,6 @@ const FOOTER_LINKS = [
 ];
 
 export async function SiteFooter() {
-  "use cache";
-  cacheLife("days");
   return (
     <footer className="mt-20 border-t">
       <div className="container-page flex flex-col gap-6 py-10 md:flex-row md:items-center md:justify-between">

@@ -53,8 +53,8 @@ export async function POST(request: Request) {
     { upsert: true },
   );
   if (result.upsertedCount > 0) {
-    revalidateTag("trending", "max");
-    revalidateTag("analytics", "max");
+    revalidateTag("trending");
+    revalidateTag("analytics");
   }
   return Response.json(
     { recorded: result.upsertedCount > 0 },

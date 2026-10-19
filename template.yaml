@@ -1,0 +1,71 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Bounded daily TMDB catalog synchronization for tvinfo.space
+
+Parameters:
+  MongoDbUri:
+    Type: String
+    NoEcho: true
+    Description: MongoDB Atlas SRV connection string
+  MongoDbName:
+    Type: String
+    Default: tvinfo
+  TmdbApiToken:
+    Type: String
+    NoEcho: true
+    Description: TMDB v4 read access token
+  DailyMaxItems:
+    Type: Number
+    Default: 10
+    MinValue: 1
+    MaxValue: 50
+
+Resources:
+  TmdbSyncFunction:
+    Type: AWS::Serverless::Function
+    DependsOn: TmdbSyncLogGroup
+    Properties:
+      FunctionName: tvinfo-daily-tmdb-sync
+      Description: Fetches a small daily TMDB change set and writes detailed MongoDB audit logs
+      CodeUri: lambda/tmdb-sync/
+      Handler: index.handler
+      Runtime: nodejs22.x
+      Architectures:
+        - arm64
+      MemorySize: 512
+      Timeout: 300
+      ReservedConcurrentExecutions: 1
+      Environment:
+        Variables:
+          MONGODB_URI: !Ref MongoDbUri
+          MONGODB_DB_NAME: !Ref MongoDbName
+          TMDB_API_TOKEN: !Ref TmdbApiToken
+          TMDB_DAILY_MAX_ITEMS: !Ref DailyMaxItems
+          TMDB_REQUESTS_PER_SECOND: '4'
+      Events:
+        DailySchedule:
+          Type: ScheduleV2
+          Properties:
+            Name: tvinfo-daily-tmdb-sync
+            Description: Runs once daily at 09:00 Asia/Kolkata
+            ScheduleExpression: cron(0 9 * * ? *)
+            ScheduleExpressionTimezone: Asia/Kolkata
+            State: ENABLED
+            FlexibleTimeWindow:
+              Mode: FLEXIBLE
+              MaximumWindowInMinutes: 15
+            RetryPolicy:
+              MaximumEventAgeInSeconds: 3600
+              MaximumRetryAttempts: 1
+
+  TmdbSyncLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /aws/lambda/tvinfo-daily-tmdb-sync
+      RetentionInDays: 7
+
+Outputs:
+  FunctionName:
+    Value: !Ref TmdbSyncFunction
+  ScheduleName:
+    Value: tvinfo-daily-tmdb-sync

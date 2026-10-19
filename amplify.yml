@@ -1,0 +1,19 @@
+version: 1
+frontend:
+  phases:
+    preBuild:
+      commands:
+        - nvm use 22
+        - npm ci
+    build:
+      commands:
+        - env | grep -E '^(MONGODB_URI|MONGODB_DB_NAME|BETTER_AUTH_SECRET|BETTER_AUTH_URL|GOOGLE_CLIENT_ID|GOOGLE_CLIENT_SECRET|EMAIL_FROM|EMAIL_FROM_NAME|EMAIL_REQUIRE_VERIFICATION|SES_REGION|SES_CONFIGURATION_SET|SES_EVENT_WEBHOOK_SECRET|ADMIN_USER_IDS|AUTOMATION_TMDB_CONFIGURED|INGESTION_TMDB_ENABLED|TMDB_DAILY_MAX_ITEMS|TMDB_DAILY_CRON|TMDB_DAILY_TIMEZONE|NEXT_PUBLIC_SITE_URL)=' >> .env.production || true
+        - npm run build
+  artifacts:
+    baseDirectory: .next
+    files:
+      - '**/*'
+  cache:
+    paths:
+      - node_modules/**/*
+      - .next/cache/**/*

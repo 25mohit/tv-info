@@ -3,6 +3,7 @@ export type TransactionalEmailType =
   | "welcome"
   | "password-reset"
   | "security-notice"
+  | "admin-otp"
   | "admin-notice";
 
 export type EmailDeliveryStatus =

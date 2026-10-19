@@ -71,7 +71,7 @@ try {
     if (userIndexes.length > 0) {
       console.log(`   Creating ${userIndexes.length} index(es) for [${colName}]...`);
       for (const index of userIndexes) {
-        const { key, name, unique, sparse, background, textIndexVersion, weights, default_language, language_override, v, ...options } = index;
+        const { key, name, unique, sparse, weights, default_language, language_override } = index;
         const indexOptions = { name };
         if (unique) indexOptions.unique = unique;
         if (sparse) indexOptions.sparse = sparse;

@@ -48,8 +48,8 @@ export async function POST(request: Request) {
   const existing = await db.collection("likes").findOne(filter);
   if (existing) await db.collection("likes").deleteOne(filter);
   else await db.collection("likes").insertOne({ ...filter, createdAt: new Date() });
-  revalidateTag("trending", "max");
-  revalidateTag("analytics", "max");
+  revalidateTag("trending");
+  revalidateTag("analytics");
   return Response.json(
     await getEngagementSummary(
       parsed.data.entityType as EntityType,

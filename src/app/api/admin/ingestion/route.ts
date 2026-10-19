@@ -35,7 +35,9 @@ export async function GET(request: Request) {
     ),
   ]);
   const tmdbConfigured = Boolean(
-    process.env.TMDB_API_TOKEN?.trim() || process.env.TMDB_API_KEY?.trim(),
+    process.env.AUTOMATION_TMDB_CONFIGURED === "true" ||
+      process.env.TMDB_API_TOKEN?.trim() ||
+      process.env.TMDB_API_KEY?.trim(),
   );
   return Response.json({
     ...dashboard,
@@ -48,7 +50,7 @@ export async function GET(request: Request) {
       enabled: process.env.INGESTION_TMDB_ENABLED === "true" && tmdbConfigured,
       schedule: process.env.TMDB_DAILY_CRON ?? "0 9 * * *",
       timezone: process.env.TMDB_DAILY_TIMEZONE ?? "Asia/Kolkata",
-      maxItems: Math.max(1, Number(process.env.TMDB_DAILY_MAX_ITEMS ?? 500) || 500),
+      maxItems: Math.min(50, Math.max(1, Number(process.env.TMDB_DAILY_MAX_ITEMS ?? 10) || 10)),
       scheduler: "external",
       latestRun: latestScheduledRun
         ? {

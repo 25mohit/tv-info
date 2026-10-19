@@ -19,6 +19,8 @@
 
 # production
 /build
+/.aws-sam/
+/samconfig.toml
 
 # misc
 .DS_Store

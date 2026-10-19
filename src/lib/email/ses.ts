@@ -13,7 +13,7 @@ let client: SESv2Client | undefined;
 export function getEmailConfiguration() {
   const from = process.env.EMAIL_FROM?.trim() ?? "";
   const fromName = process.env.EMAIL_FROM_NAME?.trim() || "tvinfo";
-  const region = process.env.AWS_REGION?.trim() ?? "";
+  const region = process.env.SES_REGION?.trim() || process.env.AWS_REGION?.trim() || "";
   const configurationSet = process.env.SES_CONFIGURATION_SET?.trim() || undefined;
   return {
     configured: Boolean(from && region),
@@ -57,7 +57,7 @@ export async function sendTransactionalEmail(input: {
 }) {
   const config = getEmailConfiguration();
   if (!config.configured) {
-    throw new Error("Email delivery is not configured. Set EMAIL_FROM and AWS_REGION.");
+    throw new Error("Email delivery is not configured. Set EMAIL_FROM and SES_REGION.");
   }
 
   const emailId = `email_${crypto.randomUUID()}`;

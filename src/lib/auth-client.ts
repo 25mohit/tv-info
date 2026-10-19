@@ -1,10 +1,13 @@
 "use client";
 
 import { createAuthClient } from "better-auth/react";
-import { adminClient } from "better-auth/client/plugins";
+import { adminClient, twoFactorClient } from "better-auth/client/plugins";
 
 export const authClient = createAuthClient({
-  plugins: [adminClient()],
+  plugins: [
+    adminClient(),
+    twoFactorClient({ twoFactorPage: "/admin/verify" }),
+  ],
 });
 
 export const { signIn, signOut, signUp, useSession } = authClient;

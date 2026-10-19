@@ -4,12 +4,12 @@
  *
  * Current implementation reads JSON fixtures generated from the TVmaze API
  * (scripts/generate-fixtures.mjs). In the backend phase, these functions are
- * reimplemented over MongoDB with identical signatures; the `use cache` +
- * `cacheTag` calls below are already the caching contract that swap will keep,
- * so `revalidateTag("series")` etc. will invalidate exactly what you expect.
+ * reimplemented over MongoDB with identical signatures, so pages do not need
+ * to change when the backing store evolves.
  */
 import "server-only";
-import { cacheLife, cacheTag } from "next/cache";
+import { connection } from "next/server";
+
 import { isDatabaseConfigured } from "@/lib/db";
 import { legacyPublicId } from "@/lib/public-id";
 import * as mongo from "./mongo";
@@ -74,6 +74,14 @@ const byAirOrder = (a: Episode, b: Episode) =>
 
 const CREW_JOB_ORDER = ["Creator", "Developer", "Showrunner", "Executive Producer"];
 
+async function shouldUseDatabase() {
+  // Catalog pages must read MongoDB at request time. Waiting for a request here
+  // prevents `next build` from opening Atlas connections or baking database
+  // records into the deployment artifact.
+  await connection();
+  return isDatabaseConfigured();
+}
+
 /* ---------- Genres ---------- */
 
 function genreName(slug: string): string {
@@ -84,10 +92,7 @@ function genreName(slug: string): string {
 }
 
 export async function listGenres(): Promise<Genre[]> {
-  "use cache";
-  cacheLife("days");
-  cacheTag("genres");
-  if (isDatabaseConfigured()) return mongo.listGenres();
+  if ((await shouldUseDatabase())) return mongo.listGenres();
   const slugs = new Set([
     ...allSeries.flatMap((s) => s.genres),
     ...allMovies.flatMap((movie) => movie.genres),
@@ -105,10 +110,7 @@ export async function getGenre(slug: string): Promise<Genre | null> {
 /* ---------- Series ---------- */
 
 export async function getFeaturedSeries(): Promise<Series[]> {
-  "use cache";
-  cacheLife("days");
-  cacheTag("series");
-  if (isDatabaseConfigured()) return mongo.getFeaturedSeries();
+  if ((await shouldUseDatabase())) return mongo.getFeaturedSeries();
   return allSeries
     .filter((s) => s.backdropUrl && s.rating)
     .sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0))
@@ -118,10 +120,7 @@ export async function getFeaturedSeries(): Promise<Series[]> {
 export async function getTrendingContent(
   limit = 18,
 ): Promise<TrendingContentItem[]> {
-  "use cache";
-  cacheLife("hours");
-  cacheTag("trending", "analytics");
-  if (isDatabaseConfigured()) return mongo.getTrendingContent(limit);
+  if ((await shouldUseDatabase())) return mongo.getTrendingContent(limit);
   return [
     ...allSeries.slice(0, 6).map((series) => ({
       entityType: "series" as const,
@@ -151,18 +150,12 @@ export async function getTrendingContent(
 }
 
 export async function getPopularMovies(limit = 12): Promise<TrendingContentItem[]> {
-  "use cache";
-  cacheLife("hours");
-  cacheTag("movies", "analytics");
-  if (isDatabaseConfigured()) return mongo.getPopularMovies(limit);
+  if ((await shouldUseDatabase())) return mongo.getPopularMovies(limit);
   return allMovies.slice(0, limit).map((movie) => ({ entityType: "movie", id: movie.id, publicId: movie.publicId, slug: movie.slug, title: movie.title, imageUrl: movie.posterUrl, subtitle: movie.studio, views: 0, likes: 0, score: movie.rating ?? 0 }));
 }
 
 export async function getUpcomingReleases(limit = 12): Promise<UpcomingReleaseItem[]> {
-  "use cache";
-  cacheLife("hours");
-  cacheTag("series", "movies");
-  if (isDatabaseConfigured()) return mongo.getUpcomingReleases(limit);
+  if ((await shouldUseDatabase())) return mongo.getUpcomingReleases(limit);
   const today = new Date().toISOString().slice(0, 10);
   return [
     ...allSeries.filter((item) => item.status === "upcoming" || (item.firstAirDate ?? "") >= today).map((item) => ({ entityType: "series" as const, id: item.id, publicId: item.publicId, slug: item.slug, title: item.title, imageUrl: item.posterUrl, subtitle: item.network, releaseDate: item.firstAirDate, views: 0, likes: 0, score: 0 })),
@@ -171,26 +164,17 @@ export async function getUpcomingReleases(limit = 12): Promise<UpcomingReleaseIt
 }
 
 export async function getPopularPlatforms(limit = 8): Promise<PlatformContentGroup[]> {
-  "use cache";
-  cacheLife("hours");
-  cacheTag("series", "movies", "analytics");
-  if (isDatabaseConfigured()) return mongo.getPopularPlatforms(limit);
+  if ((await shouldUseDatabase())) return mongo.getPopularPlatforms(limit);
   return [];
 }
 
 export async function getHomepageCollections(): Promise<ResolvedCuratedCollection[]> {
-  "use cache";
-  cacheLife("hours");
-  cacheTag("homepage-collections", "series", "movies", "people");
-  if (isDatabaseConfigured()) return mongo.getHomepageCollections();
+  if ((await shouldUseDatabase())) return mongo.getHomepageCollections();
   return [];
 }
 
 export async function getRecentSeries(limit = 12): Promise<Series[]> {
-  "use cache";
-  cacheLife("days");
-  cacheTag("series");
-  if (isDatabaseConfigured()) return mongo.getRecentSeries(limit);
+  if ((await shouldUseDatabase())) return mongo.getRecentSeries(limit);
   return [...allSeries]
     .sort((a, b) => (b.firstAirDate ?? "").localeCompare(a.firstAirDate ?? ""))
     .slice(0, limit);
@@ -199,10 +183,7 @@ export async function getRecentSeries(limit = 12): Promise<Series[]> {
 export async function listSeries(
   params: ListSeriesParams = {},
 ): Promise<Paginated<Series>> {
-  "use cache";
-  cacheLife("days");
-  cacheTag("series");
-  if (isDatabaseConfigured()) return mongo.listSeries(params);
+  if ((await shouldUseDatabase())) return mongo.listSeries(params);
   const { genre, status, originCountry, language, industry, sort = "popular", page = 1, pageSize = 18 } = params;
 
   let items = allSeries.filter(
@@ -242,20 +223,14 @@ export async function listSeries(
 }
 
 export async function getSeriesBySlug(slug: string): Promise<Series | null> {
-  "use cache";
-  cacheLife("days");
-  cacheTag("series", `series:${slug}`);
-  if (isDatabaseConfigured()) return mongo.getSeriesBySlug(slug);
+  if ((await shouldUseDatabase())) return mongo.getSeriesBySlug(slug);
   return seriesBySlug.get(slug) ?? null;
 }
 
 export async function getSeriesByPublicId(
   publicId: string,
 ): Promise<Series | null> {
-  "use cache";
-  cacheLife("days");
-  cacheTag("series", `series:${publicId}`);
-  if (isDatabaseConfigured()) return mongo.getSeriesByPublicId(publicId);
+  if ((await shouldUseDatabase())) return mongo.getSeriesByPublicId(publicId);
   return seriesByPublicId.get(publicId) ?? null;
 }
 
@@ -263,10 +238,7 @@ export async function getRelatedSeries(
   seriesId: string,
   limit = 6,
 ): Promise<Series[]> {
-  "use cache";
-  cacheLife("days");
-  cacheTag("series");
-  if (isDatabaseConfigured()) return mongo.getRelatedSeries(seriesId, limit);
+  if ((await shouldUseDatabase())) return mongo.getRelatedSeries(seriesId, limit);
   const base = seriesBySlug.get(seriesId);
   if (!base) return [];
   return allSeries
@@ -290,10 +262,7 @@ export async function getRelatedSeries(
 export async function listMovies(
   params: ListMoviesParams = {},
 ): Promise<Paginated<Movie>> {
-  "use cache";
-  cacheLife("days");
-  cacheTag("movies");
-  if (isDatabaseConfigured()) return mongo.listMovies(params);
+  if ((await shouldUseDatabase())) return mongo.listMovies(params);
   const { page = 1, pageSize = 18 } = params;
   const items = allMovies.filter((movie) =>
     (!params.originCountry || movie.originCountries?.includes(params.originCountry)) &&
@@ -315,10 +284,7 @@ export async function listMovies(
 }
 
 export async function getCatalogClassificationOptions(type: "series" | "movie"): Promise<CatalogClassificationOptions> {
-  "use cache";
-  cacheLife("days");
-  cacheTag(type === "series" ? "series" : "movies");
-  if (isDatabaseConfigured()) return mongo.getCatalogClassificationOptions(type);
+  if ((await shouldUseDatabase())) return mongo.getCatalogClassificationOptions(type);
   const items = type === "series" ? allSeries : allMovies;
   return {
     countries: [...new Set(items.flatMap((item) => item.originCountries ?? []))].sort(),
@@ -328,30 +294,21 @@ export async function getCatalogClassificationOptions(type: "series" | "movie"):
 }
 
 export async function getMovieBySlug(slug: string): Promise<Movie | null> {
-  "use cache";
-  cacheLife("days");
-  cacheTag("movies", `movie:${slug}`);
-  if (isDatabaseConfigured()) return mongo.getMovieBySlug(slug);
+  if ((await shouldUseDatabase())) return mongo.getMovieBySlug(slug);
   return moviesBySlug.get(slug) ?? null;
 }
 
 export async function getMovieByPublicId(
   publicId: string,
 ): Promise<Movie | null> {
-  "use cache";
-  cacheLife("days");
-  cacheTag("movies", `movie:${publicId}`);
-  if (isDatabaseConfigured()) return mongo.getMovieByPublicId(publicId);
+  if ((await shouldUseDatabase())) return mongo.getMovieByPublicId(publicId);
   return moviesByPublicId.get(publicId) ?? null;
 }
 
 /* ---------- Seasons & episodes ---------- */
 
 export async function getSeasons(seriesId: string): Promise<Season[]> {
-  "use cache";
-  cacheLife("days");
-  cacheTag(`series:${seriesId}`);
-  if (isDatabaseConfigured()) return mongo.getSeasons(seriesId);
+  if ((await shouldUseDatabase())) return mongo.getSeasons(seriesId);
   return allSeasons
     .filter((s) => s.seriesId === seriesId)
     .sort((a, b) => a.number - b.number);
@@ -361,10 +318,7 @@ export async function getSeasonWithEpisodes(
   seriesSlug: string,
   seasonNumber: number,
 ): Promise<{ season: Season; episodes: Episode[] } | null> {
-  "use cache";
-  cacheLife("days");
-  cacheTag(`series:${seriesSlug}`);
-  if (isDatabaseConfigured())
+  if ((await shouldUseDatabase()))
     return mongo.getSeasonWithEpisodes(seriesSlug, seasonNumber);
   const season = allSeasons.find(
     (s) => s.seriesId === seriesSlug && s.number === seasonNumber,
@@ -383,10 +337,7 @@ export async function getEpisode(
   seasonNumber: number,
   episodeNumber: number,
 ): Promise<{ episode: Episode; prev: Episode | null; next: Episode | null } | null> {
-  "use cache";
-  cacheLife("days");
-  cacheTag(`series:${seriesSlug}`);
-  if (isDatabaseConfigured())
+  if ((await shouldUseDatabase()))
     return mongo.getEpisode(seriesSlug, seasonNumber, episodeNumber);
   const ordered = allEpisodes
     .filter((e) => e.seriesId === seriesSlug)
@@ -407,10 +358,7 @@ export async function getEpisode(
 export async function getSeriesCredits(
   seriesId: string,
 ): Promise<{ cast: CastMember[]; crew: CrewMember[] }> {
-  "use cache";
-  cacheLife("days");
-  cacheTag(`series:${seriesId}`, "credits");
-  if (isDatabaseConfigured()) return mongo.getSeriesCredits(seriesId);
+  if ((await shouldUseDatabase())) return mongo.getSeriesCredits(seriesId);
   const forSeries = allCredits.filter((c) => c.seriesId === seriesId);
   const withPerson = <T extends Credit>(c: T) => ({
     ...c,
@@ -435,18 +383,12 @@ export async function getSeriesCredits(
 export async function listPeople(
   params: ListPeopleParams = {},
 ): Promise<Paginated<PersonListItem>> {
-  "use cache";
-  cacheLife("days");
-  cacheTag("people", "credits");
-  if (isDatabaseConfigured()) return mongo.listPeople(params);
+  if ((await shouldUseDatabase())) return mongo.listPeople(params);
   return filterPeople(allPeople, allCredits, params);
 }
 
 export async function getPeopleFilterOptions(): Promise<PeopleFilterOptions> {
-  "use cache";
-  cacheLife("days");
-  cacheTag("people", "series");
-  if (isDatabaseConfigured()) return mongo.getPeopleFilterOptions();
+  if ((await shouldUseDatabase())) return mongo.getPeopleFilterOptions();
   return {
     countries: [...new Set(allPeople.flatMap((person) => person.country ?? []))].sort(),
     genders: [...new Set(allPeople.flatMap((person) => person.gender ?? []))].sort(),
@@ -457,30 +399,21 @@ export async function getPeopleFilterOptions(): Promise<PeopleFilterOptions> {
 }
 
 export async function getPersonBySlug(slug: string): Promise<Person | null> {
-  "use cache";
-  cacheLife("days");
-  cacheTag("people", `person:${slug}`);
-  if (isDatabaseConfigured()) return mongo.getPersonBySlug(slug);
+  if ((await shouldUseDatabase())) return mongo.getPersonBySlug(slug);
   return peopleBySlug.get(slug) ?? null;
 }
 
 export async function getPersonByPublicId(
   publicId: string,
 ): Promise<Person | null> {
-  "use cache";
-  cacheLife("days");
-  cacheTag("people", `person:${publicId}`);
-  if (isDatabaseConfigured()) return mongo.getPersonByPublicId(publicId);
+  if ((await shouldUseDatabase())) return mongo.getPersonByPublicId(publicId);
   return peopleByPublicId.get(publicId) ?? null;
 }
 
 export async function getFilmography(
   personId: string,
 ): Promise<FilmographyEntry[]> {
-  "use cache";
-  cacheLife("days");
-  cacheTag(`person:${personId}`, "credits");
-  if (isDatabaseConfigured()) return mongo.getFilmography(personId);
+  if ((await shouldUseDatabase())) return mongo.getFilmography(personId);
   return allCredits
     .filter((c) => c.personId === personId)
     .map((c) => ({ ...c, series: seriesBySlug.get(c.seriesId)! }))
@@ -496,10 +429,7 @@ export async function getFilmography(
 export async function getNotablePeople(
   limit = 12,
 ): Promise<{ person: Person; seriesCount: number }[]> {
-  "use cache";
-  cacheLife("days");
-  cacheTag("people", "credits");
-  if (isDatabaseConfigured()) return mongo.getNotablePeople(limit);
+  if ((await shouldUseDatabase())) return mongo.getNotablePeople(limit);
   const seriesCount = new Map<string, Set<string>>();
   for (const c of allCredits) {
     if (!seriesCount.has(c.personId)) seriesCount.set(c.personId, new Set());
@@ -524,10 +454,7 @@ export async function getTopEpisodes(
   seriesId: string,
   limit = 5,
 ): Promise<Episode[]> {
-  "use cache";
-  cacheLife("days");
-  cacheTag(`series:${seriesId}`);
-  if (isDatabaseConfigured()) return mongo.getTopEpisodes(seriesId, limit);
+  if ((await shouldUseDatabase())) return mongo.getTopEpisodes(seriesId, limit);
   return allEpisodes
     .filter((e) => e.seriesId === seriesId && e.rating)
     .sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0))
@@ -542,10 +469,7 @@ export async function getFrequentCollaborators(
   personId: string,
   limit = 6,
 ): Promise<{ person: Person; sharedSeries: Series[] }[]> {
-  "use cache";
-  cacheLife("days");
-  cacheTag("credits", "people");
-  if (isDatabaseConfigured())
+  if ((await shouldUseDatabase()))
     return mongo.getFrequentCollaborators(personId, limit);
   const ownSeries = new Set(
     allCredits.filter((c) => c.personId === personId).map((c) => c.seriesId),
@@ -581,10 +505,7 @@ export async function getStats(): Promise<{
   people: number;
   credits: number;
 }> {
-  "use cache";
-  cacheLife("days");
-  cacheTag("series", "people", "credits");
-  if (isDatabaseConfigured()) return mongo.getStats();
+  if ((await shouldUseDatabase())) return mongo.getStats();
   return {
     series: allSeries.length,
     seasons: allSeasons.length,
@@ -599,7 +520,7 @@ export async function getStats(): Promise<{
 export async function searchAll(query: string): Promise<SearchResults> {
   const q = query.trim().toLowerCase();
   if (q.length < 2) return { series: [], people: [], movies: [] };
-  if (isDatabaseConfigured()) return mongo.searchAll(q);
+  if ((await shouldUseDatabase())) return mongo.searchAll(q);
   const score = (values: (string | undefined)[]) => {
     const normalized = values.filter(Boolean).join(" ").toLowerCase();
     if (values[0]?.toLowerCase() === q) return 100;
@@ -652,37 +573,37 @@ export async function searchAll(query: string): Promise<SearchResults> {
 
 /* ---------- Enumeration (generateStaticParams & sitemap) ---------- */
 
+export async function getAllGenreSlugs(): Promise<string[]> {
+  const slugs = new Set([
+    ...allSeries.flatMap((series) => series.genres),
+    ...allMovies.flatMap((movie) => movie.genres),
+  ]);
+  return slugs.size ? [...slugs].sort() : ["action"];
+}
+
 export async function getAllSeriesSlugs(): Promise<string[]> {
-  const slugs = isDatabaseConfigured()
-    ? await mongo.getAllSeriesSlugs()
-    : allSeries.map((s) => s.slug);
+  const slugs = allSeries.map((s) => s.slug);
   return slugs.length ? slugs : ["catalog-sample"];
 }
 
 export async function getAllSeriesParams(): Promise<
   { slug: string; publicId: string }[]
 > {
-  const params = isDatabaseConfigured()
-    ? await mongo.getAllSeriesParams()
-    : allSeries.map(({ slug, publicId }) => ({ slug, publicId }));
+  const params = allSeries.map(({ slug, publicId }) => ({ slug, publicId }));
   return params.length
     ? params
     : [{ slug: "catalog-sample", publicId: "ser_catalogsample" }];
 }
 
 export async function getAllPersonSlugs(): Promise<string[]> {
-  const slugs = isDatabaseConfigured()
-    ? await mongo.getAllPersonSlugs()
-    : allPeople.map((p) => p.slug);
+  const slugs = allPeople.map((p) => p.slug);
   return slugs.length ? slugs : ["catalog-sample"];
 }
 
 export async function getAllPersonParams(): Promise<
   { slug: string; publicId: string }[]
 > {
-  const params = isDatabaseConfigured()
-    ? await mongo.getAllPersonParams()
-    : allPeople.map(({ slug, publicId }) => ({ slug, publicId }));
+  const params = allPeople.map(({ slug, publicId }) => ({ slug, publicId }));
   return params.length
     ? params
     : [{ slug: "catalog-sample", publicId: "per_catalogsample" }];
@@ -691,9 +612,7 @@ export async function getAllPersonParams(): Promise<
 export async function getAllMovieParams(): Promise<
   { slug: string; publicId: string }[]
 > {
-  const params = isDatabaseConfigured()
-    ? await mongo.getAllMovieParams()
-    : allMovies.map(({ slug, publicId }) => ({ slug, publicId }));
+  const params = allMovies.map(({ slug, publicId }) => ({ slug, publicId }));
   return params.length
     ? params
     : [{ slug: "catalog-sample", publicId: "mov_catalogsample" }];
@@ -702,9 +621,7 @@ export async function getAllMovieParams(): Promise<
 export async function getAllSeasonParams(): Promise<
   { slug: string; publicId: string; season: string }[]
 > {
-  const params = isDatabaseConfigured()
-    ? await mongo.getAllSeasonParams()
-    : allSeasons.map((s) => ({
+  const params = allSeasons.map((s) => ({
         slug: s.seriesId,
         publicId: seriesBySlug.get(s.seriesId)?.publicId ?? "",
         season: String(s.number),
@@ -723,9 +640,7 @@ export async function getAllSeasonParams(): Promise<
 export async function getAllEpisodeParams(): Promise<
   { slug: string; publicId: string; season: string; episode: string }[]
 > {
-  const params = isDatabaseConfigured()
-    ? await mongo.getAllEpisodeParams()
-    : allEpisodes.map((e) => ({
+  const params = allEpisodes.map((e) => ({
         slug: e.seriesId,
         publicId: seriesBySlug.get(e.seriesId)?.publicId ?? "",
         season: String(e.seasonNumber),

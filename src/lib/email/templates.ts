@@ -18,6 +18,13 @@ type EmailLayout = {
   footerNote?: string;
 };
 
+export type SecurityEventDetails = {
+  occurredAt?: Date;
+  method?: string;
+  ipAddress?: string;
+  userAgent?: string;
+};
+
 const BRAND_SITE = "https://tvinfo.space";
 const COLORS = {
   canvas: "#f4f1eb",
@@ -28,7 +35,6 @@ const COLORS = {
   border: "#e7e1d8",
   dark: "#17161e",
   amber: "#d99a2b",
-  amberWash: "#fff8e8",
 } as const;
 
 function escapeHtml(value: string) {
@@ -72,7 +78,7 @@ function callout(content: NonNullable<EmailLayout["callout"]>) {
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 28px;border-collapse:separate">
       <tr>
         <td width="4" bgcolor="${COLORS.amber}" style="width:4px;border-radius:4px 0 0 4px"></td>
-        <td style="padding:14px 16px;border:1px solid #f0dfb8;border-left:0;border-radius:0 8px 8px 0;background:${COLORS.amberWash}">
+        <td style="padding:14px 16px;border:1px solid ${COLORS.border};border-left:0;border-radius:0 8px 8px 0;background:${COLORS.card}">
           <p style="margin:0 0 3px;color:${COLORS.ink};font-family:Arial,Helvetica,sans-serif;font-size:13px;font-weight:700;line-height:19px">${escapeHtml(content.title)}</p>
           <p style="margin:0;color:${COLORS.muted};font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:20px">${escapeHtml(content.text)}</p>
         </td>
@@ -113,7 +119,7 @@ function layout(input: EmailLayout) {
               <td class="email-card" style="overflow:hidden;border:1px solid ${COLORS.border};border-radius:18px;background:${COLORS.card};box-shadow:0 12px 34px rgba(28,24,18,.08)">
                 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                   <tr>
-                    <td class="email-header" bgcolor="${COLORS.dark}" style="padding:27px 34px;border-top:4px solid ${COLORS.amber};background:${COLORS.dark}">
+                    <td class="email-header" bgcolor="${COLORS.dark}" style="padding:27px 34px;background:${COLORS.dark}">
                       <table role="presentation" cellpadding="0" cellspacing="0" border="0">
                         <tr>
                           <td style="padding-right:12px">
@@ -155,6 +161,29 @@ function layout(input: EmailLayout) {
 }
 
 const paragraphStyle = `margin:0 0 18px;color:${COLORS.muted};font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:24px`;
+
+function normalizedSecurityDetails(details: SecurityEventDetails) {
+  const occurredAt = (details.occurredAt ?? new Date()).toISOString().replace("T", " ").replace(".000Z", " UTC");
+  const clean = (value: string | undefined, fallback: string, maximum = 180) =>
+    (value?.replace(/[\r\n]+/g, " ").trim() || fallback).slice(0, maximum);
+  return {
+    occurredAt,
+    method: clean(details.method, "Not available", 60),
+    ipAddress: clean(details.ipAddress, "Not available", 80),
+    userAgent: clean(details.userAgent, "Not available"),
+  };
+}
+
+function securityDetailsTable(details: SecurityEventDetails, includeMethod = false) {
+  const normalized = normalizedSecurityDetails(details);
+  const rows = [
+    ["Time", normalized.occurredAt],
+    ...(includeMethod ? [["Method", normalized.method]] : []),
+    ["IP address", normalized.ipAddress],
+    ["Device", normalized.userAgent],
+  ];
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 28px;border:1px solid ${COLORS.border};border-radius:10px;background:#faf9f7">${rows.map(([label, value], index) => `<tr><td style="padding:12px 14px;${index ? `border-top:1px solid ${COLORS.border};` : ""}color:${COLORS.muted};font-family:Arial,Helvetica,sans-serif;font-size:12px;font-weight:700;line-height:18px;vertical-align:top;width:100px">${escapeHtml(label)}</td><td style="padding:12px 14px;${index ? `border-top:1px solid ${COLORS.border};` : ""}color:${COLORS.ink};font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:18px;word-break:break-word">${escapeHtml(value)}</td></tr>`).join("")}</table>`;
+}
 
 export function verificationEmail(name: string, url: string): EmailTemplate {
   const recipient = safeName(name);
@@ -211,6 +240,77 @@ export function passwordResetEmail(name: string, url: string): EmailTemplate {
         text: "If you didn’t request a password reset, ignore this email. Your current password will remain unchanged.",
       },
       footerNote: "For your security, never forward this email or share its reset link with anyone.",
+    }),
+  };
+}
+
+export function passwordChangedEmail(
+  name: string,
+  details: SecurityEventDetails = {},
+): EmailTemplate {
+  const recipient = safeName(name);
+  const normalized = normalizedSecurityDetails(details);
+  return {
+    type: "security-notice",
+    subject: "Your tvinfo password was changed",
+    text: `Hi ${name.trim() || "there"},\n\nThe password for your tvinfo account was changed successfully.\n\nTime: ${normalized.occurredAt}\nIP address: ${normalized.ipAddress}\nDevice: ${normalized.userAgent}\n\nIf you made this change, no action is needed. If you did not, reset your password immediately and secure your email account.\n\nReset password: ${BRAND_SITE}/forgot-password`,
+    html: layout({
+      preheader: "The password for your tvinfo account was changed.",
+      eyebrow: "Security notice",
+      title: "Your password was changed",
+      body: `<p style="${paragraphStyle}">Hi ${recipient},</p><p style="${paragraphStyle}">The password for your tvinfo account was changed successfully. For your records, the available security details are below.</p>${securityDetailsTable(details)}`,
+      action: { label: "Secure my account", url: `${BRAND_SITE}/forgot-password` },
+      callout: {
+        title: "Wasn’t you?",
+        text: "Reset your password immediately and secure the email account connected to tvinfo.",
+      },
+      footerNote: "If you made this change, no further action is needed.",
+    }),
+  };
+}
+
+export function newSignInEmail(
+  name: string,
+  details: SecurityEventDetails = {},
+): EmailTemplate {
+  const recipient = safeName(name);
+  const normalized = normalizedSecurityDetails(details);
+  return {
+    type: "security-notice",
+    subject: "New sign-in to your tvinfo account",
+    text: `Hi ${name.trim() || "there"},\n\nA new sign-in to your tvinfo account was completed.\n\nTime: ${normalized.occurredAt}\nMethod: ${normalized.method}\nIP address: ${normalized.ipAddress}\nDevice: ${normalized.userAgent}\n\nIf this was you, no action is needed. If you do not recognize this activity, reset your password immediately.\n\nReset password: ${BRAND_SITE}/forgot-password`,
+    html: layout({
+      preheader: "A new sign-in to your tvinfo account was completed.",
+      eyebrow: "Account activity",
+      title: "New sign-in detected",
+      body: `<p style="${paragraphStyle}">Hi ${recipient},</p><p style="${paragraphStyle}">A new sign-in to your tvinfo account was completed. Review the details below to make sure it was you.</p>${securityDetailsTable(details, true)}`,
+      action: { label: "Review tvinfo", url: BRAND_SITE },
+      callout: {
+        title: "Don’t recognise this activity?",
+        text: "Reset your password immediately. This will revoke existing sessions created before the reset.",
+      },
+      footerNote: "If this was you, no further action is needed.",
+    }),
+  };
+}
+
+export function adminOtpEmail(name: string, code: string): EmailTemplate {
+  const recipient = safeName(name);
+  const safeCode = escapeHtml(code);
+  return {
+    type: "admin-otp",
+    subject: "Your tvinfo admin verification code",
+    text: `Hi ${name.trim() || "there"},\n\nUse this verification code to continue to the tvinfo admin area:\n\n${code}\n\nThis code expires in 10 minutes and can only be used for your current sign-in session. If you did not try to access the admin area, change your password immediately.`,
+    html: layout({
+      preheader: `${code} is your tvinfo admin verification code.`,
+      eyebrow: "Admin verification",
+      title: "Confirm it’s really you",
+      body: `<p style="${paragraphStyle}">Hi ${recipient},</p><p style="${paragraphStyle}">Enter this one-time code to continue to the protected tvinfo admin area.</p><div style="margin:4px 0 28px;padding:22px;border:1px solid ${COLORS.border};border-radius:12px;background:${COLORS.card};color:${COLORS.ink};font-family:Arial,Helvetica,sans-serif;font-size:34px;font-weight:800;letter-spacing:10px;line-height:42px;text-align:center">${safeCode}</div>`,
+      callout: {
+        title: "Expires in 10 minutes",
+        text: "This code works only for your current sign-in session. Never share it with anyone.",
+      },
+      footerNote: "If you did not try to access the admin area, change your password immediately.",
     }),
   };
 }

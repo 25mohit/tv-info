@@ -9,7 +9,6 @@ import { Breadcrumbs } from "@/components/shared/breadcrumbs";
 import { JsonLd } from "@/components/shared/json-ld";
 import { EntityEngagement } from "@/components/shared/entity-engagement";
 import {
-  getAllPersonSlugs,
   getFilmography,
   getPersonByPublicId,
   getPersonBySlug,
@@ -22,11 +21,6 @@ type PersonRouteParams = { slug: string; publicId?: string };
 
 async function resolvePerson({ slug, publicId }: PersonRouteParams) {
   return publicId ? getPersonByPublicId(publicId) : getPersonBySlug(slug);
-}
-
-export async function generateStaticParams() {
-  const slugs = await getAllPersonSlugs();
-  return slugs.map((slug) => ({ slug }));
 }
 
 export async function generateMetadata({
