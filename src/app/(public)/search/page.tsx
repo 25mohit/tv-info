@@ -10,6 +10,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { Section } from "@/components/shared/section";
 import { CardGridSkeleton } from "@/components/shared/skeletons";
 import { searchAll } from "@/lib/data";
+import { importTmdbSearch } from "@/lib/search/tmdb-fallback";
 
 export const metadata: Metadata = {
   title: "Search",
@@ -34,10 +35,18 @@ async function SearchResults({
     );
   }
 
-  const results = await searchAll(q);
+  let results = await searchAll(q);
   const isEmpty = results.series.length === 0 && results.people.length === 0 && results.movies.length === 0;
+  if (isEmpty && q.length >= 3) {
+    try {
+      results = await importTmdbSearch(q);
+    } catch (error) {
+      console.error("TMDB search fallback failed", error instanceof Error ? error.message : error);
+    }
+  }
+  const hasResults = results.series.length > 0 || results.people.length > 0 || results.movies.length > 0;
 
-  if (isEmpty) {
+  if (!hasResults) {
     return (
       <EmptyState
         icon={SearchX}

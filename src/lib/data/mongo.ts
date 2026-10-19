@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { Filter, Sort } from "mongodb";
+import type { Document, Filter, Sort } from "mongodb";
 
 import { getDb } from "@/lib/db";
 import type {
@@ -436,33 +436,141 @@ export async function getStats() {
   return { series, seasons, episodes, people, credits };
 }
 
-export async function searchAll(query: string): Promise<SearchResults> {
+const SEARCH_INDEX = "tvinfo_search";
+
+type SearchCollectionConfig = {
+  collection: "series" | "movies" | "people";
+  primaryPath: "title" | "name";
+  textPaths: string[];
+  ratingPath?: string;
+};
+
+function normalizedSearchQuery(value: string) {
+  return value
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/&/g, " and ")
+    .replace(/[’']/g, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+    .replace(/\s+/g, " ");
+}
+
+function escapedRegex(value: string) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function fuzzyTokenPattern(token: string) {
+  return token.split("").map(escapedRegex).join(".{0,2}");
+}
+
+async function fallbackAggregation<T extends Document>(config: SearchCollectionConfig, query: string) {
   const db = await getDb();
-  const pattern = query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const normalized = normalizedSearchQuery(query);
+  const tokens = normalized.split(" ").filter((token) => token.length >= 2).slice(0, 6);
+  const exact = normalized
+    .split(" ")
+    .map((token) => token.split("").map(escapedRegex).join("[\\s'’&-]*"))
+    .join("[\\s'’&-]*");
+  const fuzzy = tokens.map(fuzzyTokenPattern).join(".*");
+  const fields = [config.primaryPath, ...config.textPaths];
+  const match = fields.flatMap((field) => [
+    { [field]: { $regex: exact, $options: "i" } },
+    ...(field === config.primaryPath && fuzzy ? [{ [field]: { $regex: fuzzy, $options: "i" } }] : []),
+  ]);
+  const scoreBranches = fields.map((field, index) => ({
+    case: {
+      $regexMatch: {
+        input: { $convert: { input: `$${field}`, to: "string", onError: "", onNull: "" } },
+        regex: exact,
+        options: "i",
+      },
+    },
+    then: field === config.primaryPath ? 80 : Math.max(10, 35 - index * 5),
+  }));
+  return db.collection<T>(config.collection).aggregate<T>([
+    { $match: { $or: match } },
+    { $addFields: { _searchScore: { $switch: { branches: scoreBranches, default: 5 } } } },
+    { $sort: { _searchScore: -1, ...(config.ratingPath ? { [config.ratingPath]: -1 } : { [config.primaryPath]: 1 }) } },
+    { $limit: 8 },
+    { $unset: "_searchScore" },
+  ]).toArray();
+}
+
+async function atlasSearch<T extends Document>(config: SearchCollectionConfig, query: string) {
+  const db = await getDb();
+  try {
+    return await db.collection<T>(config.collection).aggregate<T>([
+      {
+        $search: {
+          index: SEARCH_INDEX,
+          compound: {
+            should: [
+              {
+                phrase: {
+                  query,
+                  path: config.primaryPath,
+                  slop: 2,
+                  score: { boost: { value: 18 } },
+                },
+              },
+              {
+                autocomplete: {
+                  query,
+                  path: config.primaryPath,
+                  fuzzy: { maxEdits: 1, prefixLength: 1, maxExpansions: 64 },
+                  score: { boost: { value: 12 } },
+                },
+              },
+              {
+                text: {
+                  query,
+                  path: [config.primaryPath, ...config.textPaths],
+                  fuzzy: { maxEdits: 1, prefixLength: 1, maxExpansions: 64 },
+                  score: { boost: { value: 4 } },
+                },
+              },
+            ],
+            minimumShouldMatch: 1,
+          },
+        },
+      },
+      { $addFields: { _searchScore: { $meta: "searchScore" } } },
+      { $sort: { _searchScore: -1, ...(config.ratingPath ? { [config.ratingPath]: -1 } : {}) } },
+      { $limit: 8 },
+      { $unset: "_searchScore" },
+    ]).toArray();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (!/\$search|search index|mongot|index.*not found/i.test(message)) throw error;
+    return fallbackAggregation<T>(config, query);
+  }
+}
+
+export async function searchAll(query: string): Promise<SearchResults> {
+  const rawQuery = query.trim().slice(0, 100);
+  const normalized = normalizedSearchQuery(query);
+  if (normalized.length < 2) return { series: [], people: [], movies: [] };
+  const atlasQuery = rawQuery || normalized;
   const [series, people, movies] = await Promise.all([
-    db.collection<Series>("series").find({
-      $or: [
-        { title: { $regex: pattern, $options: "i" } },
-        { overview: { $regex: pattern, $options: "i" } },
-        { network: { $regex: pattern, $options: "i" } },
-        { genres: { $regex: pattern, $options: "i" } },
-      ],
-    }).sort({ rating: -1 }).limit(8).toArray(),
-    db.collection<Person>("people").find({
-      $or: [
-        { name: { $regex: pattern, $options: "i" } },
-        { country: { $regex: pattern, $options: "i" } },
-        { gender: { $regex: pattern, $options: "i" } },
-      ],
-    }).sort({ name: 1 }).limit(8).toArray(),
-    db.collection<Movie>("movies").find({
-      $or: [
-        { title: { $regex: pattern, $options: "i" } },
-        { overview: { $regex: pattern, $options: "i" } },
-        { studio: { $regex: pattern, $options: "i" } },
-        { genres: { $regex: pattern, $options: "i" } },
-      ],
-    }).sort({ rating: -1 }).limit(8).toArray(),
+    atlasSearch<Series>({
+      collection: "series",
+      primaryPath: "title",
+      textPaths: ["overview", "network", "genres", "industryTags"],
+      ratingPath: "rating",
+    }, atlasQuery),
+    atlasSearch<Person>({
+      collection: "people",
+      primaryPath: "name",
+      textPaths: ["bio", "country"],
+    }, atlasQuery),
+    atlasSearch<Movie>({
+      collection: "movies",
+      primaryPath: "title",
+      textPaths: ["overview", "studio", "genres", "industryTags"],
+      ratingPath: "rating",
+    }, atlasQuery),
   ]);
   return { series: cleanMany(series), people: cleanMany(people), movies: cleanMany(movies) };
 }

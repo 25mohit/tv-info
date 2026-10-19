@@ -1,6 +1,7 @@
 import { MongoClient } from "mongodb";
 
 const RETENTION_DAYS = 90;
+const SEARCH_CACHE_HOURS = 24;
 const TMDB_BASE_URL = "https://api.themoviedb.org/3";
 let mongoPromise;
 let indexesPromise;
@@ -54,13 +55,18 @@ async function ensureTtlIndex(db, collectionName) {
 }
 
 async function ensureIndexes(db) {
-  indexesPromise ??= ensureTtlIndex(db, "tmdbApiRequests")
+  indexesPromise ??= Promise.all([
+    ensureTtlIndex(db, "tmdbApiRequests"),
+    ensureTtlIndex(db, "tmdbSearchCache"),
+  ])
     .then(() => Promise.all([
       db.collection("tmdbImportRuns").createIndex({ runId: 1 }, { unique: true }),
       db.collection("tmdbImportRuns").createIndex({ startedAt: -1 }),
       db.collection("tmdbImportItems").createIndex({ runId: 1, jobKey: 1 }, { unique: true }),
       db.collection("tmdbApiRequests").createIndex({ runId: 1, requestedAt: -1 }),
       db.collection("tmdbUsageDaily").createIndex({ day: 1 }, { unique: true }),
+      db.collection("tmdbSearchCache").createIndex({ normalizedQuery: 1 }, { unique: true }),
+      db.collection("tmdbSearchUsageDaily").createIndex({ day: 1 }, { unique: true }),
     ]))
     .catch((error) => {
       indexesPromise = undefined;
@@ -106,7 +112,7 @@ async function incrementRun(db, runId, increments) {
   );
 }
 
-async function recordRequest(db, { runId, jobId, entityType, tmdbId, endpoint, status, successful, rateLimited, attempt, durationMs, responseBytes, error }) {
+async function recordRequest(db, { runId, jobId, entityType, tmdbId, endpoint, status, successful, rateLimited, attempt, durationMs, responseBytes, error, trackRun = true }) {
   const requestedAt = now();
   const day = requestedAt.toISOString().slice(0, 10);
   await Promise.all([
@@ -124,7 +130,7 @@ async function recordRequest(db, { runId, jobId, entityType, tmdbId, endpoint, s
       },
       { upsert: true },
     ),
-    incrementRun(db, runId, { apiRequests: 1 }),
+    trackRun ? incrementRun(db, runId, { apiRequests: 1 }) : Promise.resolve(),
     jobId ? db.collection("tmdbImportItems").updateOne({ runId, jobId }, { $inc: { apiRequests: 1 }, $set: { updatedAt: requestedAt } }) : Promise.resolve(),
   ]);
 }
@@ -250,7 +256,123 @@ async function saveEntity(db, entityType, item) {
     { $set: document, $setOnInsert: { createdAt: now() } },
     { upsert: true },
   );
-  return { operation: existing ? "updated" : "created", title: document.title };
+  return { operation: existing ? "updated" : "created", title: document.title, document };
+}
+
+function personGender(value) {
+  if (value === 1) return "Female";
+  if (value === 2) return "Male";
+  if (value === 3) return "Non-binary";
+  return undefined;
+}
+
+async function savePerson(db, item) {
+  const existing = await db.collection("people").findOne({ tmdbId: item.id });
+  if (item.adult === true) return { operation: "skipped", reason: "adult-content" };
+  const document = {
+    id: existing?.id ?? `tmdb-person-${item.id}`,
+    publicId: existing?.publicId ?? `per_${crypto.randomUUID().replaceAll("-", "").slice(0, 11)}`,
+    slug: slugify(item.name),
+    name: item.name,
+    bio: item.biography || undefined,
+    birthDate: item.birthday || undefined,
+    deathDate: item.deathday || undefined,
+    country: item.place_of_birth?.split(",").at(-1)?.trim() || undefined,
+    gender: personGender(item.gender),
+    photoUrl: image(item.profile_path, "w500"),
+    tmdbId: item.id,
+    source: "tmdb-search",
+    updatedAt: now(),
+  };
+  await db.collection("people").updateOne(
+    { tmdbId: item.id },
+    { $set: document, $setOnInsert: { createdAt: now() } },
+    { upsert: true },
+  );
+  return { operation: existing ? "updated" : "created", document };
+}
+
+function normalizeSearchQuery(value) {
+  return String(value ?? "")
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/&/g, " and ")
+    .replace(/[’']/g, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+    .replace(/\s+/g, " ")
+    .slice(0, 100);
+}
+
+async function searchTmdbAndImport(db, query) {
+  const normalizedQuery = normalizeSearchQuery(query);
+  const empty = { series: [], people: [], movies: [] };
+  if (normalizedQuery.length < 3) return { query: normalizedQuery, results: empty, source: "invalid" };
+
+  const cached = await db.collection("tmdbSearchCache").findOne({
+    normalizedQuery,
+    expiresAt: { $gt: now() },
+  });
+  if (cached?.results) return { query: normalizedQuery, results: cached.results, source: "cache" };
+
+  const day = now().toISOString().slice(0, 10);
+  const maxQueries = boundedInteger("TMDB_SEARCH_DAILY_MAX_QUERIES", 50, 1, 200);
+  const usage = await db.collection("tmdbSearchUsageDaily").findOneAndUpdate(
+    { day },
+    {
+      $setOnInsert: { day, createdAt: now() },
+      $set: { updatedAt: now() },
+      $inc: { queries: 1 },
+    },
+    { upsert: true, returnDocument: "after" },
+  );
+  if ((usage?.queries ?? 0) > maxQueries) {
+    return { query: normalizedQuery, results: empty, source: "daily-limit" };
+  }
+
+  const runId = `search_${crypto.randomUUID()}`;
+  const response = await tmdbJson(
+    db,
+    { runId, trackRun: false },
+    "/search/multi",
+    { query: normalizedQuery, include_adult: "false", language: "en-US", page: 1 },
+  );
+  const candidates = (response.results ?? [])
+    .filter((item) => ["tv", "movie", "person"].includes(item.media_type) && item.adult !== true)
+    .slice(0, 6);
+  const results = { series: [], people: [], movies: [] };
+
+  for (const candidate of candidates) {
+    try {
+      if (candidate.media_type === "tv") {
+        const details = await tmdbJson(db, { runId, entityType: "series", tmdbId: candidate.id, trackRun: false }, `/tv/${candidate.id}`);
+        const saved = await saveEntity(db, "series", details);
+        if (saved.document) results.series.push(saved.document);
+      } else if (candidate.media_type === "movie") {
+        const details = await tmdbJson(db, { runId, entityType: "movie", tmdbId: candidate.id, trackRun: false }, `/movie/${candidate.id}`);
+        const saved = await saveEntity(db, "movie", details);
+        if (saved.document) results.movies.push(saved.document);
+      } else {
+        const details = await tmdbJson(db, { runId, entityType: "person", tmdbId: candidate.id, trackRun: false }, `/person/${candidate.id}`);
+        const saved = await savePerson(db, details);
+        if (saved.document) results.people.push(saved.document);
+      }
+    } catch (error) {
+      console.error("TMDB search import failed", candidate.media_type, candidate.id, safeError(error));
+    }
+  }
+
+  const expiresAt = new Date(Date.now() + SEARCH_CACHE_HOURS * 60 * 60_000);
+  await db.collection("tmdbSearchCache").updateOne(
+    { normalizedQuery },
+    {
+      $set: { normalizedQuery, results, updatedAt: now(), expiresAt },
+      $setOnInsert: { createdAt: now() },
+    },
+    { upsert: true },
+  );
+  return { query: normalizedQuery, results, source: "tmdb" };
 }
 
 async function processItem(db, runId, descriptor) {
@@ -289,6 +411,7 @@ async function processItem(db, runId, descriptor) {
 export async function handler(event, context) {
   const db = await database();
   await ensureIndexes(db);
+  if (event?.action === "search") return searchTmdbAndImport(db, event.query);
   const day = now().toISOString().slice(0, 10);
   const lockId = await acquireDailyLock(db, day, context?.awsRequestId ?? crypto.randomUUID());
   if (!lockId) return { skipped: true, reason: "Daily sync already ran or is currently running." };

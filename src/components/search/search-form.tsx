@@ -39,7 +39,7 @@ export function SearchForm() {
       setLoading(true);
       try {
         const response = await fetch(
-          `/api/search?q=${encodeURIComponent(query)}`,
+          `/api/search?q=${encodeURIComponent(query)}&external=1`,
           { signal: controller.signal },
         );
         if (response.ok) setResults(await response.json());
@@ -48,7 +48,7 @@ export function SearchForm() {
       } finally {
         if (!controller.signal.aborted) setLoading(false);
       }
-    }, 150);
+    }, 450);
     return () => {
       clearTimeout(timer);
       controller.abort();
@@ -89,7 +89,7 @@ export function SearchForm() {
         onChange={(e) => {
           setValue(e.target.value);
           clearTimeout(debounce.current);
-          debounce.current = setTimeout(() => commit(e.target.value), 300);
+          debounce.current = setTimeout(() => commit(e.target.value), 700);
         }}
         placeholder="Search series, movies and people…"
         aria-label="Search series, movies and people"

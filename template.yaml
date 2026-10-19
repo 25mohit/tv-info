@@ -41,6 +41,7 @@ Resources:
           TMDB_API_TOKEN: !Ref TmdbApiToken
           TMDB_DAILY_MAX_ITEMS: !Ref DailyMaxItems
           TMDB_REQUESTS_PER_SECOND: '4'
+          TMDB_SEARCH_DAILY_MAX_QUERIES: '50'
       Events:
         DailySchedule:
           Type: ScheduleV2

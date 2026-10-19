@@ -92,7 +92,7 @@ export function SearchCommand({ initialSuggestions }: { initialSuggestions: Tren
     const timer = setTimeout(async () => {
       setLoading(true);
       try {
-        const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`, {
+        const res = await fetch(`/api/search?q=${encodeURIComponent(q)}&external=1`, {
           signal: controller.signal,
         });
         if (res.ok) setResults(await res.json());
@@ -101,7 +101,7 @@ export function SearchCommand({ initialSuggestions }: { initialSuggestions: Tren
       } finally {
         if (!controller.signal.aborted) setLoading(false);
       }
-    }, 200);
+    }, 450);
     return () => {
       clearTimeout(timer);
       controller.abort();
