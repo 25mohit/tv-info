@@ -81,3 +81,16 @@ sign-in, admin RBAC, Redis/BullMQ ingestion, TMDB historical and incremental
 sync, request/run auditing, tagged cache revalidation, and account-synced
 watchlists are included. Search uses indexed MongoDB queries and can be upgraded
 to Atlas Search without changing pages.
+
+Transactional authentication email uses Amazon SES when `EMAIL_FROM` and
+`AWS_REGION` are configured. The admin Email tab records send attempts and SES
+delivery events without storing message bodies or security tokens. For provider
+events, configure an SES configuration set with an SNS HTTPS destination:
+
+```text
+https://YOUR_DOMAIN/api/webhooks/ses?token=SES_EVENT_WEBHOOK_SECRET
+```
+
+The SNS destination should publish send, delivery, delivery-delay, bounce,
+complaint, reject, rendering-failure, open, and click events. Keep the webhook
+secret private and at least 24 characters long.

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { AlertCircle, Eye, EyeOff, LoaderCircle } from "lucide-react";
+import { AlertCircle, CheckCircle2, Eye, EyeOff, LoaderCircle } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
@@ -67,6 +67,7 @@ export function AuthForm({ mode }: AuthFormProps) {
   const [pending, setPending] = useState(false);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [success, setSuccess] = useState<string | null>(null);
   const copy = COPY[mode];
   const callbackURL = searchParams.get("callbackUrl") || "/watchlist";
 
@@ -77,6 +78,7 @@ export function AuthForm({ mode }: AuthFormProps) {
     }
     setPending(true);
     setError(null);
+    setSuccess(null);
     const email = String(formData.get("email") ?? "");
     const password = String(formData.get("password") ?? "");
     const result =
@@ -86,10 +88,16 @@ export function AuthForm({ mode }: AuthFormProps) {
             email,
             password,
             name: String(formData.get("name") ?? ""),
+            callbackURL,
           });
 
     if (result.error) {
       setError(result.error.message || "Unable to continue. Please try again.");
+      setPending(false);
+      return;
+    }
+    if (mode === "register" && !result.data?.token) {
+      setSuccess("Account created. Check your inbox to verify your email before signing in.");
       setPending(false);
       return;
     }
@@ -238,6 +246,13 @@ export function AuthForm({ mode }: AuthFormProps) {
           </p>
         ) : null}
 
+        {success ? (
+          <p role="status" className="flex items-start gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-700 dark:text-emerald-300">
+            <CheckCircle2 className="mt-0.5 size-4 shrink-0" aria-hidden />
+            {success}
+          </p>
+        ) : null}
+
         <Button
           type="submit"
           className="w-full"
@@ -247,6 +262,14 @@ export function AuthForm({ mode }: AuthFormProps) {
           {pending ? "Please wait…" : copy.submit}
         </Button>
       </form>
+
+      {mode === "login" ? (
+        <p className="text-sm">
+          <Link href="/forgot-password" className="font-medium text-primary underline-offset-4 hover:underline">
+            Forgot your password?
+          </Link>
+        </p>
+      ) : null}
 
       <p className="text-sm text-muted-foreground">
         {copy.alt.text}{" "}

@@ -2,10 +2,11 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowDown, ArrowUp, ArrowUpDown, BarChart3, ChevronLeft, ChevronRight, Database, Eye, Film, Heart, LayoutTemplate, LoaderCircle, Pencil, Plus, RefreshCw, Search, Trash2, Tv, UserRound, Users } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, BarChart3, ChevronLeft, ChevronRight, Database, Eye, Film, Heart, LayoutTemplate, LoaderCircle, Mail, Pencil, Plus, RefreshCw, Search, Trash2, Tv, UserRound, Users } from "lucide-react";
 
 import { CatalogControls } from "@/components/admin/catalog-controls";
 import { CollectionsManager } from "@/components/admin/collections-manager";
+import { EmailActivity } from "@/components/admin/email-activity";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -33,6 +34,7 @@ const ADMIN_TABS = [
   { value: "catalog", label: "Catalog", icon: <Database /> },
   { value: "homepage", label: "Homepage", icon: <LayoutTemplate /> },
   { value: "operations", label: "Data operations", icon: <RefreshCw /> },
+  { value: "email", label: "Email", icon: <Mail /> },
 ];
 const CATALOG_TABS = [
   { value: "series", label: "Series", icon: <Tv /> },
@@ -222,5 +224,5 @@ function CatalogManager() {
 export function AdminDashboard() {
   const [section, setSection] = useState("dashboard");
   const contentClass = "data-active:animate-in data-active:fade-in-0 data-active:slide-in-from-bottom-1 data-active:duration-300 motion-reduce:data-active:animate-none";
-  return <Tabs value={section} onValueChange={setSection} className="space-y-6"><AnimatedTabsList value={section} variant="line" items={ADMIN_TABS} /><TabsContent value="dashboard" className={contentClass}><AnalyticsDashboard /></TabsContent><TabsContent value="catalog" className={contentClass}><CatalogManager /></TabsContent><TabsContent value="homepage" className={contentClass}><CollectionsManager /></TabsContent><TabsContent value="operations" className={contentClass}><div className="w-full min-w-0"><CatalogControls /></div></TabsContent></Tabs>;
+  return <Tabs value={section} onValueChange={setSection} className="space-y-6"><AnimatedTabsList value={section} variant="line" items={ADMIN_TABS} /><TabsContent value="dashboard" className={contentClass}><AnalyticsDashboard /></TabsContent><TabsContent value="catalog" className={contentClass}><CatalogManager /></TabsContent><TabsContent value="homepage" className={contentClass}><CollectionsManager /></TabsContent><TabsContent value="operations" className={contentClass}><div className="w-full min-w-0"><CatalogControls /></div></TabsContent><TabsContent value="email" className={contentClass}><EmailActivity /></TabsContent></Tabs>;
 }

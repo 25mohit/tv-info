@@ -151,6 +151,15 @@ async function createAppIndexes(): Promise<void> {
     db.collection("tmdbApiRequests").createIndex({ runId: 1, requestedAt: -1 }),
     db.collection("tmdbApiRequests").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
     db.collection("tmdbUsageDaily").createIndex({ day: 1 }, { unique: true }),
+    db.collection("emailMessages").createIndex({ emailId: 1 }, { unique: true }),
+    db.collection("emailMessages").createIndex(
+      { providerMessageId: 1 },
+      { unique: true, partialFilterExpression: { providerMessageId: { $type: "string" } } },
+    ),
+    db.collection("emailMessages").createIndex({ createdAt: -1 }),
+    db.collection("emailMessages").createIndex({ status: 1, createdAt: -1 }),
+    db.collection("emailMessages").createIndex({ type: 1, createdAt: -1 }),
+    db.collection("emailMessages").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
   ]);
 }
 
