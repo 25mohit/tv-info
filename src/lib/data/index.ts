@@ -29,6 +29,39 @@ async function publicRpc<T>(operation: string, args: unknown[] = []): Promise<T>
   return await cachedPublicRpc(operation, args) as T;
 }
 
+async function safePublicRpc<T>(
+  operation: string,
+  fallback: T,
+  args: unknown[] = [],
+): Promise<T> {
+  try {
+    return await publicRpc<T>(operation, args);
+  } catch (error) {
+    // Public catalogue pages are statically generated and revalidated. A
+    // temporary backend/tunnel outage must not abort the entire deployment;
+    // return a correctly shaped empty result, as the Blogs frontend does.
+    // Request-bound reads and mutations intentionally remain strict.
+    console.warn(`Public data request ${operation} failed; using fallback.`, error);
+    return fallback;
+  }
+}
+
+function emptyPage<T>(page = 1, pageSize = 36): Paginated<T> {
+  return { items: [], total: 0, page, pageSize, totalPages: 0 };
+}
+
+const emptyClassification: CatalogClassificationOptions = {
+  countries: [],
+  languages: [],
+  industries: [],
+};
+
+const emptyPeopleFilters: PeopleFilterOptions = {
+  countries: [],
+  genders: [],
+  series: [],
+};
+
 async function requestBoundRpc<T>(operation: string, args: unknown[] = []): Promise<T> {
   await connection();
   return requestRpc<T>(operation, args);
@@ -69,38 +102,64 @@ const cachedSeriesCredits = unstable_cache(
   { revalidate: PUBLIC_DATA_REVALIDATE_SECONDS },
 );
 
-export const listGenres = () => publicRpc<Genre[]>("listGenres");
+export const listGenres = () => safePublicRpc<Genre[]>("listGenres", []);
 export async function getGenre(slug: string): Promise<Genre | null> { return (await listGenres()).find((genre) => genre.slug === slug) ?? null; }
-export const getFeaturedSeries = () => publicRpc<Series[]>("getFeaturedSeries");
-export const getTrendingContent = (limit = 18) => publicRpc<TrendingContentItem[]>("getTrendingContent", [limit]);
-export const getPopularMovies = (limit = 12) => publicRpc<TrendingContentItem[]>("getPopularMovies", [limit]);
-export const getUpcomingReleases = (limit = 12) => publicRpc<UpcomingReleaseItem[]>("getUpcomingReleases", [limit]);
-export const getPopularPlatforms = (limit = 8) => publicRpc<PlatformContentGroup[]>("getPopularPlatforms", [limit]);
-export const getHomepageCollections = () => publicRpc<ResolvedCuratedCollection[]>("getHomepageCollections");
-export const getRecentSeries = (limit = 12) => publicRpc<Series[]>("getRecentSeries", [limit]);
-export const listSeries = (params: ListSeriesParams = {}) => publicRpc<Paginated<Series>>("listSeries", [params]);
-export const getSeriesBySlug = (slug: string) => publicRpc<Series | null>("getSeriesBySlug", [slug]);
-export const getSeriesByPublicId = (publicId: string) => publicRpc<Series | null>("getSeriesByPublicId", [publicId]);
-export const getRelatedSeries = (seriesId: string, limit = 6) => publicRpc<Series[]>("getRelatedSeries", [seriesId, limit]);
-export const listMovies = (params: ListMoviesParams = {}) => publicRpc<Paginated<Movie>>("listMovies", [params]);
-export const getCatalogClassificationOptions = (type: "series" | "movie") => publicRpc<CatalogClassificationOptions>("getCatalogClassificationOptions", [type]);
-export const getMovieBySlug = (slug: string) => publicRpc<Movie | null>("getMovieBySlug", [slug]);
-export const getMovieByPublicId = (publicId: string) => publicRpc<Movie | null>("getMovieByPublicId", [publicId]);
-export const getSeasons = (seriesId: string) => publicRpc<Season[]>("getSeasons", [seriesId]);
-export const getSeasonWithEpisodes = (seriesId: string, seasonNumber: number) => publicRpc<{ season: Season; episodes: Episode[] } | null>("getSeasonWithEpisodes", [seriesId, seasonNumber]);
-export const getEpisode = (seriesId: string, seasonNumber: number, episodeNumber: number) => publicRpc<{ episode: Episode; prev: Episode | null; next: Episode | null } | null>("getEpisode", [seriesId, seasonNumber, episodeNumber]);
-export const getSeriesCredits = (seriesId: string) => cachedSeriesCredits(seriesId);
+export const getFeaturedSeries = () => safePublicRpc<Series[]>("getFeaturedSeries", []);
+export const getTrendingContent = (limit = 18) => safePublicRpc<TrendingContentItem[]>("getTrendingContent", [], [limit]);
+export const getPopularMovies = (limit = 12) => safePublicRpc<TrendingContentItem[]>("getPopularMovies", [], [limit]);
+export const getUpcomingReleases = (limit = 12) => safePublicRpc<UpcomingReleaseItem[]>("getUpcomingReleases", [], [limit]);
+export const getPopularPlatforms = (limit = 8) => safePublicRpc<PlatformContentGroup[]>("getPopularPlatforms", [], [limit]);
+export const getHomepageCollections = () => safePublicRpc<ResolvedCuratedCollection[]>("getHomepageCollections", []);
+export const getRecentSeries = (limit = 12) => safePublicRpc<Series[]>("getRecentSeries", [], [limit]);
+export const listSeries = (params: ListSeriesParams = {}) => safePublicRpc<Paginated<Series>>(
+  "listSeries",
+  emptyPage(params.page, params.pageSize),
+  [params],
+);
+export const getSeriesBySlug = (slug: string) => safePublicRpc<Series | null>("getSeriesBySlug", null, [slug]);
+export const getSeriesByPublicId = (publicId: string) => safePublicRpc<Series | null>("getSeriesByPublicId", null, [publicId]);
+export const getRelatedSeries = (seriesId: string, limit = 6) => safePublicRpc<Series[]>("getRelatedSeries", [], [seriesId, limit]);
+export const listMovies = (params: ListMoviesParams = {}) => safePublicRpc<Paginated<Movie>>(
+  "listMovies",
+  emptyPage(params.page, params.pageSize),
+  [params],
+);
+export const getCatalogClassificationOptions = (type: "series" | "movie") => safePublicRpc<CatalogClassificationOptions>(
+  "getCatalogClassificationOptions",
+  emptyClassification,
+  [type],
+);
+export const getMovieBySlug = (slug: string) => safePublicRpc<Movie | null>("getMovieBySlug", null, [slug]);
+export const getMovieByPublicId = (publicId: string) => safePublicRpc<Movie | null>("getMovieByPublicId", null, [publicId]);
+export const getSeasons = (seriesId: string) => safePublicRpc<Season[]>("getSeasons", [], [seriesId]);
+export const getSeasonWithEpisodes = (seriesId: string, seasonNumber: number) => safePublicRpc<{ season: Season; episodes: Episode[] } | null>("getSeasonWithEpisodes", null, [seriesId, seasonNumber]);
+export const getEpisode = (seriesId: string, seasonNumber: number, episodeNumber: number) => safePublicRpc<{ episode: Episode; prev: Episode | null; next: Episode | null } | null>("getEpisode", null, [seriesId, seasonNumber, episodeNumber]);
+export async function getSeriesCredits(seriesId: string) {
+  try {
+    return await cachedSeriesCredits(seriesId);
+  } catch (error) {
+    console.warn("Public series credits request failed; using fallback.", error);
+    return { cast: [], crew: [] };
+  }
+}
 export const listPeople = (params: ListPeopleParams = {}) => params.q
   ? requestBoundRpc<Paginated<PersonListItem>>("listPeople", [params])
-  : publicRpc<Paginated<PersonListItem>>("listPeople", [params]);
-export const getPeopleFilterOptions = () => publicRpc<PeopleFilterOptions>("getPeopleFilterOptions");
-export const getPersonBySlug = (slug: string) => publicRpc<Person | null>("getPersonBySlug", [slug]);
-export const getPersonByPublicId = (publicId: string) => publicRpc<Person | null>("getPersonByPublicId", [publicId]);
-export const getFilmography = (personId: string) => publicRpc<FilmographyEntry[]>("getFilmography", [personId]);
-export const getNotablePeople = (limit = 12) => publicRpc<{ person: Person; seriesCount: number }[]>("getNotablePeople", [limit]);
-export const getTopEpisodes = (seriesId: string, limit = 5) => publicRpc<Episode[]>("getTopEpisodes", [seriesId, limit]);
-export const getFrequentCollaborators = (personId: string, limit = 6) => publicRpc<{ person: Person; sharedSeries: Series[] }[]>("getFrequentCollaborators", [personId, limit]);
-export const getStats = () => publicRpc<{ series: number; seasons: number; episodes: number; people: number; credits: number }>("getStats");
+  : safePublicRpc<Paginated<PersonListItem>>(
+      "listPeople",
+      emptyPage(params.page, params.pageSize),
+      [params],
+    );
+export const getPeopleFilterOptions = () => safePublicRpc<PeopleFilterOptions>("getPeopleFilterOptions", emptyPeopleFilters);
+export const getPersonBySlug = (slug: string) => safePublicRpc<Person | null>("getPersonBySlug", null, [slug]);
+export const getPersonByPublicId = (publicId: string) => safePublicRpc<Person | null>("getPersonByPublicId", null, [publicId]);
+export const getFilmography = (personId: string) => safePublicRpc<FilmographyEntry[]>("getFilmography", [], [personId]);
+export const getNotablePeople = (limit = 12) => safePublicRpc<{ person: Person; seriesCount: number }[]>("getNotablePeople", [], [limit]);
+export const getTopEpisodes = (seriesId: string, limit = 5) => safePublicRpc<Episode[]>("getTopEpisodes", [], [seriesId, limit]);
+export const getFrequentCollaborators = (personId: string, limit = 6) => safePublicRpc<{ person: Person; sharedSeries: Series[] }[]>("getFrequentCollaborators", [], [personId, limit]);
+export const getStats = () => safePublicRpc<{ series: number; seasons: number; episodes: number; people: number; credits: number }>(
+  "getStats",
+  { series: 0, seasons: 0, episodes: 0, people: 0, credits: 0 },
+);
 export const searchAll = (query: string) => requestBoundRpc<SearchResults>("searchAll", [query]);
 
 async function enumerate<T>(operation: string, fallback: T): Promise<T> { try { return await publicRpc<T>(operation); } catch { return fallback; } }
