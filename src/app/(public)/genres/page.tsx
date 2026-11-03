@@ -10,6 +10,8 @@ export const metadata: Metadata = {
   description: "Browse TV series by genre on tvinfo.",
 };
 
+export const revalidate = 3600;
+
 /** Stable fallback hue per genre when no series backdrop exists. */
 function hueFrom(text: string): number {
   let hash = 0;

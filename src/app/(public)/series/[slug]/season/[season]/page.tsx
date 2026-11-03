@@ -8,6 +8,7 @@ import { Breadcrumbs } from "@/components/shared/breadcrumbs";
 import { JsonLd } from "@/components/shared/json-ld";
 import { PosterImage } from "@/components/shared/poster-image";
 import {
+  getAllSeasonParams,
   getSeasons,
   getSeasonWithEpisodes,
   getSeriesByPublicId,
@@ -22,6 +23,15 @@ interface SeasonRouteParams {
   slug: string;
   publicId?: string;
   season: string;
+}
+
+export const revalidate = 3600;
+
+export async function generateStaticParams() {
+  return (await getAllSeasonParams()).map(({ slug, season }) => ({
+    slug,
+    season,
+  }));
 }
 
 function parseSeasonNumber(raw: string): number | null {

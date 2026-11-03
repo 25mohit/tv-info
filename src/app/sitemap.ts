@@ -2,23 +2,25 @@ import type { MetadataRoute } from "next";
 
 import {
   getAllEpisodeParams,
+  getAllGenreSlugs,
   getAllPersonParams,
   getAllMovieParams,
   getAllSeasonParams,
   getAllSeriesParams,
-  listGenres,
 } from "@/lib/data";
 import { SITE_URL } from "@/lib/seo";
 
+export const revalidate = 86400;
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const [seriesParams, seasonParams, episodeParams, personParams, movieParams, genres] =
+  const [seriesParams, seasonParams, episodeParams, personParams, movieParams, genreSlugs] =
     await Promise.all([
       getAllSeriesParams(),
       getAllSeasonParams(),
       getAllEpisodeParams(),
       getAllPersonParams(),
       getAllMovieParams(),
-      listGenres(),
+      getAllGenreSlugs(),
     ]);
 
   const staticPages: MetadataRoute.Sitemap = [
@@ -58,8 +60,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: "weekly" as const,
       priority: 0.7,
     })),
-    ...genres.map((g) => ({
-      url: `${SITE_URL}/genre/${g.slug}`,
+    ...genreSlugs.map((slug) => ({
+      url: `${SITE_URL}/genre/${slug}`,
       changeFrequency: "weekly" as const,
       priority: 0.6,
     })),

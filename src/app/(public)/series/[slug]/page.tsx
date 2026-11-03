@@ -18,6 +18,7 @@ import { RatingBadge } from "@/components/shared/rating-badge";
 import { Section } from "@/components/shared/section";
 import { EntityEngagement } from "@/components/shared/entity-engagement";
 import {
+  getAllSeriesSlugs,
   getRelatedSeries,
   getSeasons,
   getSeriesByPublicId,
@@ -40,6 +41,12 @@ import { episodeUrl, seriesUrl } from "@/lib/entity-url";
 import { countryLabel, industryLabel, languageLabel } from "@/lib/catalog-labels";
 
 type SeriesRouteParams = { slug: string; publicId?: string };
+
+export const revalidate = 3600;
+
+export async function generateStaticParams() {
+  return (await getAllSeriesSlugs()).map((slug) => ({ slug }));
+}
 
 async function resolveSeries({ slug, publicId }: SeriesRouteParams) {
   return publicId ? getSeriesByPublicId(publicId) : getSeriesBySlug(slug);

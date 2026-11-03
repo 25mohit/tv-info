@@ -30,6 +30,8 @@ import {
 import { seasonLabel, yearRange } from "@/lib/format";
 import { seriesUrl } from "@/lib/entity-url";
 
+export const revalidate = 3600;
+
 export default async function HomePage() {
   const [featured, trending, popularMovies, recent, upcoming, platforms, collections, notablePeople, genres] = await Promise.all([
     getFeaturedSeries(),

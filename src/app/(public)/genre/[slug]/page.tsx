@@ -8,10 +8,20 @@ import {
 } from "@/components/series/series-browse";
 import { Breadcrumbs } from "@/components/shared/breadcrumbs";
 import { CardGridSkeleton } from "@/components/shared/skeletons";
-import { getCatalogClassificationOptions, getGenre } from "@/lib/data";
+import {
+  getAllGenreSlugs,
+  getCatalogClassificationOptions,
+  getGenre,
+} from "@/lib/data";
 
 interface GenreRouteParams {
   slug: string;
+}
+
+export const revalidate = 3600;
+
+export async function generateStaticParams(): Promise<GenreRouteParams[]> {
+  return (await getAllGenreSlugs()).map((slug) => ({ slug }));
 }
 
 export async function generateMetadata({

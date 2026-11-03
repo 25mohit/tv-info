@@ -43,16 +43,30 @@ export async function SeriesBrowse({
 
   const rawStatus = first(sp.status);
   const rawSort = first(sp.sort);
-  const rawGenre = fixedGenre ?? first(sp.genre);
+  const requestedGenre = first(sp.genre);
+  const rawCountry = first(sp.country);
+  const rawLanguage = first(sp.language);
+  const rawIndustry = first(sp.industry);
+  const genre = fixedGenre ?? (
+    genres?.some((candidate) => candidate.slug === requestedGenre)
+      ? requestedGenre
+      : undefined
+  );
 
   const params: ListSeriesParams = {
-    genre: rawGenre,
+    genre,
     status: STATUSES.includes(rawStatus as SeriesStatus)
       ? (rawStatus as SeriesStatus)
       : undefined,
-    originCountry: first(sp.country),
-    language: first(sp.language),
-    industry: first(sp.industry),
+    originCountry: classification.countries.includes(rawCountry ?? "")
+      ? rawCountry
+      : undefined,
+    language: classification.languages.includes(rawLanguage ?? "")
+      ? rawLanguage
+      : undefined,
+    industry: classification.industries.includes(rawIndustry ?? "")
+      ? rawIndustry
+      : undefined,
     sort: SORTS.includes(rawSort as SeriesSort)
       ? (rawSort as SeriesSort)
       : "popular",
@@ -73,12 +87,12 @@ export async function SeriesBrowse({
           initialItems={result.items}
           initialHasMore={result.page < result.totalPages}
           params={{
-            genre: rawGenre,
-            status: rawStatus,
-            country: first(sp.country),
-            language: first(sp.language),
-            industry: first(sp.industry),
-            sort: rawSort,
+            genre: params.genre,
+            status: params.status,
+            country: params.originCountry,
+            language: params.language,
+            industry: params.industry,
+            sort: params.sort,
           }}
         />
       ) : (

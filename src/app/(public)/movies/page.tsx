@@ -18,21 +18,28 @@ type MovieSearchParams = Promise<Record<string, string | string[] | undefined>>;
 async function MovieResults({ searchParams }: { searchParams: MovieSearchParams }) {
   const params = await searchParams;
   const first = (value: string | string[] | undefined) => Array.isArray(value) ? value[0] : value;
+  const options = await getCatalogClassificationOptions("movie");
+  const requestedCountry = first(params.country);
+  const requestedLanguage = first(params.language);
+  const requestedIndustry = first(params.industry);
   const filters = {
-    country: first(params.country),
-    language: first(params.language),
-    industry: first(params.industry),
+    country: options.countries.includes(requestedCountry ?? "")
+      ? requestedCountry
+      : undefined,
+    language: options.languages.includes(requestedLanguage ?? "")
+      ? requestedLanguage
+      : undefined,
+    industry: options.industries.includes(requestedIndustry ?? "")
+      ? requestedIndustry
+      : undefined,
   };
-  const [result, options] = await Promise.all([
-    listMovies({
-      originCountry: filters.country,
-      language: filters.language,
-      industry: filters.industry,
-      page: 1,
-      pageSize: 36,
-    }),
-    getCatalogClassificationOptions("movie"),
-  ]);
+  const result = await listMovies({
+    originCountry: filters.country,
+    language: filters.language,
+    industry: filters.industry,
+    page: 1,
+    pageSize: 36,
+  });
   return (
     <div className="space-y-6">
       <MovieFilterBar options={options} />

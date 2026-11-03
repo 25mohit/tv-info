@@ -9,6 +9,7 @@ import { Breadcrumbs } from "@/components/shared/breadcrumbs";
 import { JsonLd } from "@/components/shared/json-ld";
 import { EntityEngagement } from "@/components/shared/entity-engagement";
 import {
+  getAllPersonSlugs,
   getFilmography,
   getPersonByPublicId,
   getPersonBySlug,
@@ -18,6 +19,12 @@ import { formatDate } from "@/lib/format";
 import { personJsonLd } from "@/lib/seo";
 
 type PersonRouteParams = { slug: string; publicId?: string };
+
+export const revalidate = 3600;
+
+export async function generateStaticParams() {
+  return (await getAllPersonSlugs()).map((slug) => ({ slug }));
+}
 
 async function resolvePerson({ slug, publicId }: PersonRouteParams) {
   return publicId ? getPersonByPublicId(publicId) : getPersonBySlug(slug);

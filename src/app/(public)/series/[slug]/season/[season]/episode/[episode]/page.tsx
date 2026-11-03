@@ -9,6 +9,7 @@ import { PosterImage } from "@/components/shared/poster-image";
 import { RatingBadge } from "@/components/shared/rating-badge";
 import { StillImage } from "@/components/shared/still-image";
 import {
+  getAllEpisodeParams,
   getEpisode,
   getSeasonWithEpisodes,
   getSeriesByPublicId,
@@ -25,6 +26,16 @@ interface EpisodeRouteParams {
   publicId?: string;
   season: string;
   episode: string;
+}
+
+export const revalidate = 3600;
+
+export async function generateStaticParams() {
+  return (await getAllEpisodeParams()).map(({ slug, season, episode }) => ({
+    slug,
+    season,
+    episode,
+  }));
 }
 
 function parsePositiveInt(raw: string): number | null {
