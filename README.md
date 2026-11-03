@@ -20,7 +20,7 @@ admin mutations live in the sibling `tv-info-backend` project.
 Copy `.env.example` to `.env.local` for local development. Amplify only needs:
 
 ```text
-BACKEND_API_URL=https://your-tailnet-node.ts.net:8443
+BACKEND_API_URL=https://your-tailnet-node.ts.net/tv-info
 BACKEND_PROXY_SECRET=<same value as backend>
 NEXT_PUBLIC_SITE_URL=https://tvinfo.space
 ```
