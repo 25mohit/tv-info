@@ -33,17 +33,17 @@ export type SitemapEntry =
 async function requestRpc<T>(
   operation: string,
   args: unknown[] = [],
-  timeoutMs?: number,
+  options: { retries?: number; timeoutMs?: number } = {},
 ): Promise<T> {
   const response = await backendFetch("/api/data", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ operation, args }),
     operation,
-    timeoutMs,
+    timeoutMs: options.timeoutMs,
     // Every /api/data operation is read-only. One bounded transport retry can
     // recover a brief Funnel connection reset without retrying mutations.
-    retries: 1,
+    retries: options.retries ?? 1,
   });
   if (!response.ok) throw new Error(`Backend data request ${operation} failed (${response.status})`);
   return (await response.json() as { data: T }).data;
@@ -206,7 +206,7 @@ const cachedSitemapCounts = unstable_cache(
   () => requestRpc<SitemapCounts>(
     "getSitemapCounts",
     [],
-    SITEMAP_REQUEST_TIMEOUT_MS,
+    { retries: 3, timeoutMs: SITEMAP_REQUEST_TIMEOUT_MS },
   ),
   ["tvinfo-sitemap-counts-v2"],
   { revalidate: SITEMAP_REVALIDATE_SECONDS },
@@ -214,7 +214,7 @@ const cachedSitemapCounts = unstable_cache(
 const cachedSitemapPage = unstable_cache(
   (kind: SitemapKind, page: number) => requestRpc<SitemapEntry[]>(
     "getSitemapPage", [kind, page * SITEMAP_PAGE_SIZE, SITEMAP_PAGE_SIZE],
-    SITEMAP_REQUEST_TIMEOUT_MS,
+    { retries: 3, timeoutMs: SITEMAP_REQUEST_TIMEOUT_MS },
   ),
   ["tvinfo-sitemap-page-v2"],
   { revalidate: SITEMAP_REVALIDATE_SECONDS },
