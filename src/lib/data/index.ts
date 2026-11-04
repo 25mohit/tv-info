@@ -13,6 +13,10 @@ import type {
 
 const PUBLIC_DATA_REVALIDATE_SECONDS = 60 * 60;
 const SITEMAP_REVALIDATE_SECONDS = 24 * 60 * 60;
+// Amplify generates every sitemap route during the production build. Allow a
+// slower cold Funnel/database connection without relaxing the timeout used by
+// normal page requests.
+const SITEMAP_REQUEST_TIMEOUT_MS = 30_000;
 
 // Keep both the XML route output and its cached data comfortably below
 // Next.js' 2 MB cache-item ceiling.
@@ -26,12 +30,17 @@ export type SitemapEntry =
   | { kind: "episodes"; slug: string; publicId: string; season: string; episode: string }
   | { kind: "genres"; slug: string };
 
-async function requestRpc<T>(operation: string, args: unknown[] = []): Promise<T> {
+async function requestRpc<T>(
+  operation: string,
+  args: unknown[] = [],
+  timeoutMs?: number,
+): Promise<T> {
   const response = await backendFetch("/api/data", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ operation, args }),
     operation,
+    timeoutMs,
     // Every /api/data operation is read-only. One bounded transport retry can
     // recover a brief Funnel connection reset without retrying mutations.
     retries: 1,
@@ -194,13 +203,18 @@ export const getStats = () => safePublicRpc<{ series: number; seasons: number; e
 export const searchAll = (query: string) => requestBoundRpc<SearchResults>("searchAll", [query]);
 
 const cachedSitemapCounts = unstable_cache(
-  () => requestRpc<SitemapCounts>("getSitemapCounts"),
+  () => requestRpc<SitemapCounts>(
+    "getSitemapCounts",
+    [],
+    SITEMAP_REQUEST_TIMEOUT_MS,
+  ),
   ["tvinfo-sitemap-counts-v2"],
   { revalidate: SITEMAP_REVALIDATE_SECONDS },
 );
 const cachedSitemapPage = unstable_cache(
   (kind: SitemapKind, page: number) => requestRpc<SitemapEntry[]>(
     "getSitemapPage", [kind, page * SITEMAP_PAGE_SIZE, SITEMAP_PAGE_SIZE],
+    SITEMAP_REQUEST_TIMEOUT_MS,
   ),
   ["tvinfo-sitemap-page-v2"],
   { revalidate: SITEMAP_REVALIDATE_SECONDS },
