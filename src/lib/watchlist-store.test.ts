@@ -1,0 +1,144 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import {
+  GUEST_WATCHLIST_KEY,
+  WatchlistStore,
+  accountWatchlistKey,
+  type WatchlistEntry,
+} from "./watchlist-store";
+
+class MemoryStorage {
+  readonly values = new Map<string, string>();
+  getItem(key: string) { return this.values.get(key) ?? null; }
+  setItem(key: string, value: string) { this.values.set(key, value); }
+  removeItem(key: string) { this.values.delete(key); }
+}
+
+const entry = (seriesId: string, status: WatchlistEntry["status"] = "planned"): WatchlistEntry => ({
+  seriesId,
+  slug: `show-${seriesId}`,
+  title: `Show ${seriesId}`,
+  status,
+  addedAt: 1,
+});
+
+function watchlistApi(initial: Record<string, WatchlistEntry[]>) {
+  const server = new Map(Object.entries(initial).map(([userId, entries]) => [userId, [...entries]]));
+  const calls: { userId: string; path: string; method: string; body?: unknown }[] = [];
+  const fetcher: typeof fetch = async (input, init) => {
+    const path = String(input);
+    const headers = new Headers(init?.headers);
+    const userId = headers.get("x-watchlist-user-id") ?? "";
+    const method = init?.method ?? "GET";
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    calls.push({ userId, path, method, body });
+    const current = server.get(userId) ?? [];
+    if (method === "GET") return Response.json({ entries: current });
+    if (method === "POST" && path.includes("merge=guest")) {
+      const incoming = (body as { entries: WatchlistEntry[] }).entries;
+      const existingIds = new Set(current.map((item) => item.seriesId));
+      server.set(userId, [...current, ...incoming.filter((item) => !existingIds.has(item.seriesId))]);
+      return Response.json({ ok: true }, { status: 201 });
+    }
+    return Response.json({ ok: true });
+  };
+  return { server, calls, fetcher };
+}
+
+test("merges only new guest entries and keeps the server version authoritative", async () => {
+  const storage = new MemoryStorage();
+  storage.setItem(GUEST_WATCHLIST_KEY, JSON.stringify([entry("guest"), entry("shared", "completed")]));
+  const api = watchlistApi({ accountA: [entry("shared", "watching"), entry("server")] });
+  const store = new WatchlistStore(storage, api.fetcher);
+
+  assert.equal(await store.setActiveUser("accountA"), true);
+  assert.deepEqual(store.getSnapshot().map((item) => [item.seriesId, item.status]), [
+    ["shared", "watching"], ["server", "planned"], ["guest", "planned"],
+  ]);
+  assert.equal(storage.getItem(GUEST_WATCHLIST_KEY), null);
+  const merge = api.calls.find((call) => call.method === "POST");
+  assert.deepEqual((merge?.body as { entries: WatchlistEntry[] }).entries.map((item) => item.seriesId), ["guest"]);
+});
+
+test("account switching never exposes or uploads the previous account watchlist", async () => {
+  const storage = new MemoryStorage();
+  storage.setItem(GUEST_WATCHLIST_KEY, JSON.stringify([entry("guest")]));
+  const api = watchlistApi({ accountA: [entry("a")], accountB: [entry("b")] });
+  const store = new WatchlistStore(storage, api.fetcher);
+
+  await store.setActiveUser("accountA");
+  assert.deepEqual(store.getSnapshot().map((item) => item.seriesId), ["a", "guest"]);
+  await store.setActiveUser("accountB");
+  assert.deepEqual(store.getSnapshot().map((item) => item.seriesId), ["b"]);
+  assert.deepEqual(api.calls.filter((call) => call.method === "POST").map((call) => call.userId), ["accountA"]);
+  assert.ok(storage.getItem(accountWatchlistKey("accountA")));
+  assert.ok(storage.getItem(accountWatchlistKey("accountB")));
+});
+
+test("logout immediately returns to isolated guest state", async () => {
+  const storage = new MemoryStorage();
+  const api = watchlistApi({ accountA: [entry("a")] });
+  const store = new WatchlistStore(storage, api.fetcher);
+
+  await store.setActiveUser("accountA");
+  await store.setActiveUser(null);
+  assert.deepEqual(store.getSnapshot(), []);
+  store.add({ seriesId: "guest", slug: "guest", title: "Guest" });
+  assert.deepEqual(store.getSnapshot().map((item) => item.seriesId), ["guest"]);
+  assert.deepEqual(JSON.parse(storage.getItem(accountWatchlistKey("accountA")) ?? "[]").map((item: WatchlistEntry) => item.seriesId), ["a"]);
+});
+
+test("failed synchronization leaves guest entries intact and account data isolated", async () => {
+  const storage = new MemoryStorage();
+  storage.setItem(GUEST_WATCHLIST_KEY, JSON.stringify([entry("guest")]));
+  const failingFetch: typeof fetch = async () => Response.json({ error: "unavailable" }, { status: 503 });
+  const store = new WatchlistStore(storage, failingFetch);
+
+  assert.equal(await store.setActiveUser("accountA"), false);
+  assert.deepEqual(JSON.parse(storage.getItem(GUEST_WATCHLIST_KEY) ?? "[]").map((item: WatchlistEntry) => item.seriesId), ["guest"]);
+  assert.equal(storage.getItem(accountWatchlistKey("accountA")), null);
+});
+
+test("a completed merge is not re-attributed if confirmation fails during logout", async () => {
+  const storage = new MemoryStorage();
+  storage.setItem(GUEST_WATCHLIST_KEY, JSON.stringify([entry("guest")]));
+  let accountARequests = 0;
+  const calls: string[] = [];
+  const fetcher: typeof fetch = async (input, init) => {
+    const userId = new Headers(init?.headers).get("x-watchlist-user-id") ?? "";
+    calls.push(`${userId}:${init?.method ?? "GET"}:${String(input)}`);
+    if (userId === "accountA") {
+      accountARequests += 1;
+      if (accountARequests === 1) return Response.json({ entries: [] });
+      if (accountARequests === 2) return Response.json({ ok: true }, { status: 201 });
+      return Response.json({ error: "session expired" }, { status: 401 });
+    }
+    return Response.json({ entries: [] });
+  };
+  const store = new WatchlistStore(storage, fetcher);
+
+  assert.equal(await store.setActiveUser("accountA"), false);
+  assert.equal(storage.getItem(GUEST_WATCHLIST_KEY), null);
+  assert.deepEqual(JSON.parse(storage.getItem(accountWatchlistKey("accountA")) ?? "[]").map((item: WatchlistEntry) => item.seriesId), ["guest"]);
+  await store.setActiveUser("accountB");
+  assert.equal(calls.some((call) => call.startsWith("accountB:POST")), false);
+});
+
+test("storage events invalidate another tab without mixing account scopes", async () => {
+  const storage = new MemoryStorage();
+  const api = watchlistApi({});
+  const firstTab = new WatchlistStore(storage, api.fetcher);
+  const secondTab = new WatchlistStore(storage, api.fetcher);
+
+  firstTab.add({ seriesId: "guest", slug: "guest", title: "Guest" });
+  secondTab.handleStorageChange(GUEST_WATCHLIST_KEY);
+  assert.deepEqual(secondTab.getSnapshot().map((item) => item.seriesId), ["guest"]);
+
+  await firstTab.setActiveUser("accountA");
+  secondTab.handleStorageChange(GUEST_WATCHLIST_KEY);
+  await secondTab.setActiveUser("accountB");
+  firstTab.add({ seriesId: "a", slug: "a", title: "A" });
+  secondTab.handleStorageChange(accountWatchlistKey("accountA"));
+  assert.deepEqual(secondTab.getSnapshot(), []);
+});

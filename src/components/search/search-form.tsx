@@ -15,7 +15,8 @@ export function SearchForm() {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const [value, setValue] = useState(searchParams.get("q") ?? "");
+  const committedQuery = searchParams.get("q") ?? "";
+  const [value, setValue] = useState(committedQuery);
   const [focused, setFocused] = useState(false);
   const [results, setResults] = useState<SearchResults>(EMPTY);
   const [loading, setLoading] = useState(false);
@@ -34,6 +35,9 @@ export function SearchForm() {
   useEffect(() => {
     const query = value.trim();
     if (query.length < 2) return;
+    // The committed query was already resolved by the SearchResults Server
+    // Component. Only fetch previews for uncommitted text the user is typing.
+    if (query === committedQuery.trim()) return;
     const controller = new AbortController();
     const timer = setTimeout(async () => {
       setLoading(true);
@@ -53,7 +57,7 @@ export function SearchForm() {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [value]);
+  }, [committedQuery, value]);
 
   const shown = value.trim().length >= 2 ? results : EMPTY;
   const showPreview = focused && value.trim().length >= 2;

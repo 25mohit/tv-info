@@ -5,19 +5,15 @@
  * keep the same fully functional localStorage experience; their entries are
  * merged into MongoDB automatically after sign-in.
  */
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
+import { useSession } from "@/lib/auth-client";
+import {
+  WatchlistStore,
+  type WatchlistEntry,
+  type WatchStatus,
+} from "@/lib/watchlist-store";
 
-export type WatchStatus = "watching" | "planned" | "completed";
-
-export interface WatchlistEntry {
-  seriesId: string;
-  slug: string;
-  publicId?: string;
-  title: string;
-  posterUrl?: string;
-  status: WatchStatus;
-  addedAt: number;
-}
+export type { WatchlistEntry, WatchStatus } from "@/lib/watchlist-store";
 
 export const WATCH_STATUS_LABELS: Record<WatchStatus, string> = {
   watching: "Watching",
@@ -25,92 +21,39 @@ export const WATCH_STATUS_LABELS: Record<WatchStatus, string> = {
   completed: "Completed",
 };
 
-const STORAGE_KEY = "tvinfo.watchlist.v1";
-const EMPTY: WatchlistEntry[] = [];
+let browserStore: WatchlistStore | null = null;
+const serverStore = new WatchlistStore(
+  { getItem: () => null, setItem: () => undefined, removeItem: () => undefined },
+  async () => new Response(null, { status: 503 }),
+);
 
-let cache: WatchlistEntry[] | null = null;
-let syncStarted = false;
-const listeners = new Set<() => void>();
-
-function read(): WatchlistEntry[] {
-  if (cache) return cache;
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    cache = raw ? (JSON.parse(raw) as WatchlistEntry[]) : EMPTY;
-  } catch {
-    cache = EMPTY;
+function getBrowserStore() {
+  if (!browserStore) {
+    browserStore = new WatchlistStore(window.localStorage, window.fetch.bind(window));
+    window.addEventListener("storage", (event) => browserStore?.handleStorageChange(event.key));
   }
-  return cache;
-}
-
-function write(entries: WatchlistEntry[]) {
-  cache = entries;
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
-  } catch {
-    // storage full or unavailable — state still works for this session
-  }
-  for (const listener of listeners) listener();
-}
-
-async function request(path: string, init?: RequestInit) {
-  try {
-    return await fetch(path, {
-      ...init,
-      headers: { "content-type": "application/json", ...init?.headers },
-    });
-  } catch {
-    return null;
-  }
-}
-
-async function syncWithAccount() {
-  const local = read();
-  const response = await request("/api/watchlist");
-  if (!response?.ok) return;
-
-  const payload = (await response.json()) as { entries: WatchlistEntry[] };
-  if (local.length) {
-    await request("/api/watchlist", {
-      method: "POST",
-      body: JSON.stringify({ entries: local }),
-    });
-  }
-
-  const merged = new Map(
-    [...payload.entries, ...local].map((entry) => [entry.seriesId, entry]),
-  );
-  write([...merged.values()]);
-}
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener);
-  const onStorage = (e: StorageEvent) => {
-    if (e.key === STORAGE_KEY) {
-      cache = null;
-      listener();
-    }
-  };
-  window.addEventListener("storage", onStorage);
-  return () => {
-    listeners.delete(listener);
-    window.removeEventListener("storage", onStorage);
-  };
+  return browserStore;
 }
 
 export function useWatchlist() {
+  const { data: session, isPending: sessionPending } = useSession();
+  const userId = session?.user.id;
+  const store = useMemo(
+    () => typeof window === "undefined" ? serverStore : getBrowserStore(),
+    [],
+  );
+
   useEffect(() => {
-    if (syncStarted) return;
-    syncStarted = true;
-    void syncWithAccount();
-  }, []);
+    if (sessionPending) return;
+    void store.setActiveUser(userId ?? null);
+  }, [sessionPending, store, userId]);
 
   const entries = useSyncExternalStore(
-    subscribe,
-    read,
+    store.subscribe,
+    store.getSnapshot,
     // Server / prerender snapshot: empty, so cached pages are identical for
     // every visitor and personal state hydrates in on the client.
-    () => EMPTY,
+    store.getServerSnapshot,
   );
 
   const get = (seriesId: string) =>
@@ -120,30 +63,15 @@ export function useWatchlist() {
     series: Omit<WatchlistEntry, "status" | "addedAt">,
     status: WatchStatus = "planned",
   ) => {
-    const rest = read().filter((e) => e.seriesId !== series.seriesId);
-    const entry = { ...series, status, addedAt: Date.now() };
-    write([...rest, entry]);
-    void request("/api/watchlist", {
-      method: "POST",
-      body: JSON.stringify(entry),
-    });
+    store.add(series, status);
   };
 
   const setStatus = (seriesId: string, status: WatchStatus) => {
-    write(
-      read().map((e) => (e.seriesId === seriesId ? { ...e, status } : e)),
-    );
-    void request("/api/watchlist", {
-      method: "PATCH",
-      body: JSON.stringify({ seriesId, status }),
-    });
+    store.setStatus(seriesId, status);
   };
 
   const remove = (seriesId: string) => {
-    write(read().filter((e) => e.seriesId !== seriesId));
-    void request(`/api/watchlist?seriesId=${encodeURIComponent(seriesId)}`, {
-      method: "DELETE",
-    });
+    store.remove(seriesId);
   };
 
   return { entries, get, add, setStatus, remove };

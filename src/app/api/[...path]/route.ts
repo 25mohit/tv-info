@@ -5,6 +5,21 @@ export const dynamic = "force-dynamic";
 
 const skippedRequestHeaders = new Set(["connection", "content-length", "host"]);
 const skippedResponseHeaders = new Set(["connection", "content-length", "transfer-encoding"]);
+const DEFAULT_PROXY_TIMEOUT_MS = 12_000;
+
+function proxyTimeoutMs() {
+  const parsed = Number.parseInt(process.env.BACKEND_PROXY_TIMEOUT_MS ?? "", 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : DEFAULT_PROXY_TIMEOUT_MS;
+}
+
+function proxyErrorCategory(error: unknown) {
+  if (error instanceof DOMException && error.name === "TimeoutError") return "timeout";
+  if (error instanceof DOMException && error.name === "AbortError") return "aborted";
+  const cause = error instanceof Error
+    ? (error as Error & { cause?: { code?: string } }).cause
+    : undefined;
+  return cause?.code?.toLowerCase() ?? "network";
+}
 
 async function proxy(
   request: Request,
@@ -14,6 +29,8 @@ async function proxy(
   const incomingUrl = new URL(request.url);
   const target = new URL(backendUrl(`/api/${path.map(encodeURIComponent).join("/")}`));
   target.search = incomingUrl.search;
+  const requestId = request.headers.get("x-request-id") ?? crypto.randomUUID();
+  const startedAt = performance.now();
 
   const headers = new Headers();
   request.headers.forEach((value, key) => {
@@ -21,16 +38,36 @@ async function proxy(
   });
   const secret = process.env.BACKEND_PROXY_SECRET?.trim();
   if (secret) headers.set("x-backend-proxy-secret", secret);
+  headers.set("x-request-id", requestId);
   headers.set("x-forwarded-host", incomingUrl.host);
   headers.set("x-forwarded-proto", incomingUrl.protocol.slice(0, -1));
 
-  const upstream = await fetch(target, {
-    method: request.method,
-    headers,
-    body: request.method === "GET" || request.method === "HEAD" ? undefined : await request.arrayBuffer(),
-    redirect: "manual",
-    cache: "no-store",
-  });
+  let upstream: Response;
+  try {
+    upstream = await fetch(target, {
+      method: request.method,
+      headers,
+      body: request.method === "GET" || request.method === "HEAD" ? undefined : await request.arrayBuffer(),
+      redirect: "manual",
+      cache: "no-store",
+      signal: AbortSignal.any([request.signal, AbortSignal.timeout(proxyTimeoutMs())]),
+    });
+  } catch (error) {
+    const errorCategory = proxyErrorCategory(error);
+    console.warn(JSON.stringify({
+      timestamp: new Date().toISOString(),
+      event: "backend_proxy_failed",
+      requestId,
+      route: `/api/${path.join("/")}`,
+      method: request.method,
+      durationMs: Math.round(performance.now() - startedAt),
+      errorCategory,
+    }));
+    return Response.json(
+      { error: errorCategory === "timeout" ? "Backend request timed out." : "Backend service unavailable." },
+      { status: errorCategory === "timeout" ? 504 : 502, headers: { "x-request-id": requestId } },
+    );
+  }
   const responseHeaders = new Headers();
   upstream.headers.forEach((value, key) => {
     if (!skippedResponseHeaders.has(key.toLowerCase()) && key.toLowerCase() !== "set-cookie") responseHeaders.append(key, value);
@@ -38,6 +75,19 @@ async function proxy(
   const getSetCookie = (upstream.headers as Headers & { getSetCookie?: () => string[] }).getSetCookie;
   const cookies = getSetCookie?.call(upstream.headers) ?? (upstream.headers.get("set-cookie") ? [upstream.headers.get("set-cookie")!] : []);
   for (const cookie of cookies) responseHeaders.append("set-cookie", cookie);
+  responseHeaders.set("x-request-id", requestId);
+  const durationMs = Math.round(performance.now() - startedAt);
+  if (durationMs >= 1_000 || upstream.status >= 500) {
+    console.info(JSON.stringify({
+      timestamp: new Date().toISOString(),
+      event: "backend_proxy_request",
+      requestId,
+      route: `/api/${path.join("/")}`,
+      method: request.method,
+      durationMs,
+      status: upstream.status,
+    }));
+  }
   return new Response(upstream.body, { status: upstream.status, statusText: upstream.statusText, headers: responseHeaders });
 }
 

@@ -33,11 +33,17 @@ export function EntityEngagement({
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ entityType, entityId, publicId, viewerId, path: pathname }),
-    }).finally(() => {
-      void fetch(`/api/engagement?type=${entityType}&id=${encodeURIComponent(entityId)}`)
+    }).then(async (response) => {
+      if (response.ok) {
+        setSummary(await response.json() as EngagementSummary);
+        return;
+      }
+      // Preserve the summary when analytics recording is rejected, without
+      // paying for a second request on the normal successful path.
+      await fetch(`/api/engagement?type=${entityType}&id=${encodeURIComponent(entityId)}`)
         .then((response) => response.ok ? response.json() : EMPTY)
         .then(setSummary);
-    });
+    }).catch(() => undefined);
   }, [entityId, entityType, pathname, publicId]);
 
   async function toggleLike() {

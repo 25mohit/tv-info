@@ -12,9 +12,30 @@ import type {
 } from "./types";
 
 const PUBLIC_DATA_REVALIDATE_SECONDS = 60 * 60;
+const SITEMAP_REVALIDATE_SECONDS = 24 * 60 * 60;
+
+// Keep both the XML route output and its cached data comfortably below
+// Next.js' 2 MB cache-item ceiling.
+export const SITEMAP_PAGE_SIZE = 12_000;
+export const SITEMAP_KINDS = ["series", "seasons", "episodes", "people", "movies", "genres"] as const;
+export type SitemapKind = typeof SITEMAP_KINDS[number];
+export interface SitemapCounts extends Record<SitemapKind, number> { total: number }
+export type SitemapEntry =
+  | { kind: "series" | "people" | "movies"; slug: string; publicId: string }
+  | { kind: "seasons"; slug: string; publicId: string; season: string }
+  | { kind: "episodes"; slug: string; publicId: string; season: string; episode: string }
+  | { kind: "genres"; slug: string };
 
 async function requestRpc<T>(operation: string, args: unknown[] = []): Promise<T> {
-  const response = await backendFetch("/api/data", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ operation, args }) });
+  const response = await backendFetch("/api/data", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ operation, args }),
+    operation,
+    // Every /api/data operation is read-only. One bounded transport retry can
+    // recover a brief Funnel connection reset without retrying mutations.
+    retries: 1,
+  });
   if (!response.ok) throw new Error(`Backend data request ${operation} failed (${response.status})`);
   return (await response.json() as { data: T }).data;
 }
@@ -41,7 +62,12 @@ async function safePublicRpc<T>(
     // temporary backend/tunnel outage must not abort the entire deployment;
     // return a correctly shaped empty result, as the Blogs frontend does.
     // Request-bound reads and mutations intentionally remain strict.
-    console.warn(`Public data request ${operation} failed; using fallback.`, error);
+    console.warn(JSON.stringify({
+      timestamp: new Date().toISOString(),
+      event: "public_data_fallback",
+      operation,
+      errorCategory: error instanceof Error ? error.name : "unknown",
+    }));
     return fallback;
   }
 }
@@ -138,7 +164,12 @@ export async function getSeriesCredits(seriesId: string) {
   try {
     return await cachedSeriesCredits(seriesId);
   } catch (error) {
-    console.warn("Public series credits request failed; using fallback.", error);
+    console.warn(JSON.stringify({
+      timestamp: new Date().toISOString(),
+      event: "public_data_fallback",
+      operation: "getSeriesCredits",
+      errorCategory: error instanceof Error ? error.name : "unknown",
+    }));
     return { cast: [], crew: [] };
   }
 }
@@ -161,6 +192,34 @@ export const getStats = () => safePublicRpc<{ series: number; seasons: number; e
   { series: 0, seasons: 0, episodes: 0, people: 0, credits: 0 },
 );
 export const searchAll = (query: string) => requestBoundRpc<SearchResults>("searchAll", [query]);
+
+const cachedSitemapCounts = unstable_cache(
+  () => requestRpc<SitemapCounts>("getSitemapCounts"),
+  ["tvinfo-sitemap-counts-v2"],
+  { revalidate: SITEMAP_REVALIDATE_SECONDS },
+);
+const cachedSitemapPage = unstable_cache(
+  (kind: SitemapKind, page: number) => requestRpc<SitemapEntry[]>(
+    "getSitemapPage", [kind, page * SITEMAP_PAGE_SIZE, SITEMAP_PAGE_SIZE],
+  ),
+  ["tvinfo-sitemap-page-v2"],
+  { revalidate: SITEMAP_REVALIDATE_SECONDS },
+);
+
+/** Sitemap failures stay failures: caching an empty fallback would remove
+ * catalogue URLs from search engines for an entire revalidation window. */
+export const getSitemapCounts = () => cachedSitemapCounts();
+export const getSitemapPage = (kind: SitemapKind, page: number) => cachedSitemapPage(kind, page);
+export async function getSitemapShardIds() {
+  const counts = await getSitemapCounts();
+  return [
+    { id: "static" },
+    ...SITEMAP_KINDS.flatMap((kind) => Array.from(
+      { length: Math.ceil(counts[kind] / SITEMAP_PAGE_SIZE) },
+      (_, page) => ({ id: `${kind}-${page}` }),
+    )),
+  ];
+}
 
 async function enumerate<T>(operation: string, fallback: T): Promise<T> { try { return await publicRpc<T>(operation); } catch { return fallback; } }
 export const getAllGenreSlugs = async () => (await enumerate<Genre[]>("listGenres", [])).map((genre) => genre.slug);
