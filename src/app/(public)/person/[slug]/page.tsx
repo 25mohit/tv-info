@@ -6,6 +6,7 @@ import { User } from "lucide-react";
 import { FilmographyList } from "@/components/person/filmography-list";
 import { Badge } from "@/components/ui/badge";
 import { Breadcrumbs } from "@/components/shared/breadcrumbs";
+import { ExpandableText } from "@/components/shared/expandable-text";
 import { JsonLd } from "@/components/shared/json-ld";
 import { EntityEngagement } from "@/components/shared/entity-engagement";
 import {
@@ -139,7 +140,7 @@ export default async function PersonPage({
               {person.name}
             </h1>
             {person.bio ? (
-              <p className="max-w-3xl leading-relaxed text-foreground/85">{person.bio}</p>
+              <ExpandableText lines={6}>{person.bio}</ExpandableText>
             ) : null}
             {distinctTitles > 0 ? (
               <Badge variant="secondary">
@@ -153,7 +154,7 @@ export default async function PersonPage({
             />
           </header>
 
-          <FilmographyList title="Acting" entries={acting} />
+          <FilmographyList title="Acting" entries={acting} categorized />
           <FilmographyList title="Production" entries={production} />
         </div>
       </div>
