@@ -2,16 +2,26 @@ import Link from "next/link";
 
 import { PosterImage } from "@/components/shared/poster-image";
 import { RatingBadge } from "@/components/shared/rating-badge";
-import type { FilmographyEntry } from "@/lib/data/types";
+import type { FilmographyEntry, Movie, Series } from "@/lib/data/types";
 import { movieUrl, seriesUrl } from "@/lib/entity-url";
 import { yearRange } from "@/lib/format";
 
 function FilmographyRow({ entry }: { entry: FilmographyEntry }) {
-  const entity = entry.entity;
-  const href = entry.entityType === "movie" ? movieUrl(entry.movie) : seriesUrl(entry.series);
-  const year = entry.entityType === "movie"
-    ? entry.movie.releaseDate?.slice(0, 4) ?? "—"
-    : yearRange(entry.series);
+  // During a backend-first/frontend-first rolling deployment, legacy responses
+  // contain `series` but not the newer `entity`/`entityType` fields. Accept
+  // both shapes and skip genuinely orphaned credits instead of failing SSG.
+  const legacy = entry as Partial<FilmographyEntry> & {
+    entity?: Movie | Series;
+    movie?: Movie;
+    series?: Series;
+  };
+  const isMovie = legacy.entityType === "movie" || Boolean(legacy.movie && !legacy.series);
+  const movie = legacy.movie ?? (isMovie ? legacy.entity as Movie | undefined : undefined);
+  const series = legacy.series ?? (!isMovie ? legacy.entity as Series | undefined : undefined);
+  const entity = movie ?? series;
+  if (!entity) return null;
+  const href = movie ? movieUrl(movie) : seriesUrl(series!);
+  const year = movie ? movie.releaseDate?.slice(0, 4) ?? "—" : yearRange(series!);
   const role =
     entry.kind === "cast"
       ? entry.characterName

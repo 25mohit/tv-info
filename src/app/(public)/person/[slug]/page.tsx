@@ -62,7 +62,17 @@ export default async function PersonPage({
   const filmography = await getFilmography(person.id);
   const acting = filmography.filter((f) => f.kind === "cast");
   const production = filmography.filter((f) => f.kind === "crew");
-  const distinctTitles = new Set(filmography.map((f) => `${f.entityType}:${f.entityId}`)).size;
+  const distinctTitles = new Set(filmography.flatMap((entry) => {
+    const legacy = entry as unknown as {
+      entityType?: "series" | "movie";
+      entityId?: string;
+      movieId?: string;
+      seriesId?: string;
+    };
+    const entityId = legacy.entityId ?? legacy.movieId ?? legacy.seriesId;
+    if (!entityId) return [];
+    return [`${legacy.entityType ?? (legacy.movieId ? "movie" : "series")}:${entityId}`];
+  })).size;
 
   const facts: { label: string; value?: string }[] = [
     {
