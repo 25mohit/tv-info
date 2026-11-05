@@ -11,6 +11,7 @@ export const NAV_LINKS = [
   { href: "/movies", label: "Movies", match: ["/movies", "/movie"] },
   { href: "/genres", label: "Genres", match: ["/genres", "/genre"] },
   { href: "/people", label: "People", match: ["/people", "/person"] },
+  { href: "/platforms", label: "Platforms", match: ["/platforms", "/platform"] },
 ] as const;
 
 function isActive(pathname: string, prefixes: readonly string[]) {

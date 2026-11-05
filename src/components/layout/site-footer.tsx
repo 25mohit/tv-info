@@ -8,6 +8,7 @@ const FOOTER_LINKS = [
   { href: "/movies", label: "Movies" },
   { href: "/genres", label: "Genres" },
   { href: "/people", label: "People" },
+  { href: "/platforms", label: "Platforms" },
   { href: "/search", label: "Search" },
   { href: "/watchlist", label: "Watchlist" },
   { href: "/login", label: "Sign in" },

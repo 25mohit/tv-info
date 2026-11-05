@@ -25,6 +25,15 @@ export interface Series {
   firstAirDate?: string;
   lastAirDate?: string;
   network?: string;
+  /** Streaming service supplied by TVmaze, distinct from a broadcast network. */
+  webChannel?: {
+    tvmazeId?: number;
+    name: string;
+    slug: string;
+    countryCode?: string;
+    countryName?: string;
+    officialSite?: string;
+  };
   officialSite?: string;
   genres: string[];
   /** 2:3 poster */
@@ -260,6 +269,61 @@ export interface PlatformContentGroup {
   views: number;
   likes: number;
   items: TrendingContentItem[];
+}
+
+export interface StreamingPlatform {
+  id: string;
+  tvmazeId?: number;
+  name: string;
+  slug: string;
+  countryCode?: string;
+  countryName?: string;
+  officialSite?: string;
+  catalogCount: number;
+  upcomingCount: number;
+  updatedAt?: Date | string;
+}
+
+export type PlatformSort = "popular" | "name" | "upcoming";
+
+export interface ListPlatformsParams {
+  q?: string;
+  country?: string;
+  sort?: PlatformSort;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface ScheduleEntry {
+  id: string;
+  tvmazeEpisodeId: number;
+  airDate: string;
+  airTime?: string;
+  airstamp: string;
+  runtimeMinutes?: number;
+  seasonNumber?: number;
+  episodeNumber?: number;
+  episodeTitle: string;
+  isSeasonPremiere: boolean;
+  isSeriesPremiere: boolean;
+  seriesId: string;
+  seriesPublicId: string;
+  seriesSlug: string;
+  seriesTitle: string;
+  posterUrl?: string;
+  imageUrl?: string;
+  rating?: number;
+  network?: string;
+  platform?: Pick<
+    StreamingPlatform,
+    "id" | "tvmazeId" | "name" | "slug" | "countryCode" | "countryName"
+  >;
+}
+
+export interface PlatformPageData {
+  platform: StreamingPlatform;
+  series: Series[];
+  upcoming: ScheduleEntry[];
 }
 
 export interface CuratedCollectionRef {

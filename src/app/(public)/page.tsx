@@ -9,6 +9,7 @@ import { CuratedCollections } from "@/components/home/curated-collections";
 import { PopularPlatforms } from "@/components/home/popular-platforms";
 import { TrendingSection } from "@/components/home/trending-section";
 import { UpcomingReleases } from "@/components/home/upcoming-releases";
+import { ScheduleSection } from "@/components/home/schedule-section";
 import { SeriesCard } from "@/components/series/series-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -25,6 +26,8 @@ import {
   getNotablePeople,
   getRecentSeries,
   getUpcomingReleases,
+  getAiringTonight,
+  getUpcomingSeasonPremieres,
   listGenres,
 } from "@/lib/data";
 import { seasonLabel, yearRange } from "@/lib/format";
@@ -33,7 +36,7 @@ import { seriesUrl } from "@/lib/entity-url";
 export const revalidate = 3600;
 
 export default async function HomePage() {
-  const [featured, trending, popularMovies, recent, upcoming, platforms, collections, notablePeople, genres] = await Promise.all([
+  const [featured, trending, popularMovies, recent, upcoming, platforms, collections, notablePeople, genres, tonight, seasonPremieres] = await Promise.all([
     getFeaturedSeries(),
     getTrendingContent(18),
     getPopularMovies(12),
@@ -43,6 +46,8 @@ export default async function HomePage() {
     getHomepageCollections(),
     getNotablePeople(12),
     listGenres("series"),
+    getAiringTonight(12),
+    getUpcomingSeasonPremieres(12),
   ]);
   const hero = featured[0];
 
@@ -99,6 +104,19 @@ export default async function HomePage() {
 
       <div className="container-page space-y-12">
         <TrendingSection items={trending} />
+
+        <ScheduleSection
+          title="Popular shows airing tonight"
+          description="Today’s scheduled episodes, ordered by catalog rating and local airtime."
+          items={tonight}
+        />
+
+        <ScheduleSection
+          title="Upcoming season premieres"
+          description="The next season openers scheduled across broadcast and streaming."
+          items={seasonPremieres}
+          showDate
+        />
 
         <ContinueWatching />
 

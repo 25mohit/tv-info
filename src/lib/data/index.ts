@@ -7,6 +7,7 @@ import type {
   CastMember, CatalogClassificationOptions, CrewMember, Episode, FilmographyEntry,
   Genre, ListMoviesParams, ListPeopleParams, ListSeriesParams, Movie, Paginated,
   Person, PersonListItem, PeopleFilterOptions, PlatformContentGroup,
+  ListPlatformsParams, PlatformPageData, ScheduleEntry, StreamingPlatform,
   ResolvedCuratedCollection, SearchResults, Season, Series, TrendingContentItem,
   UpcomingReleaseItem,
 } from "./types";
@@ -148,6 +149,13 @@ export const getTrendingContent = (limit = 18) => safePublicRpc<TrendingContentI
 export const getPopularMovies = (limit = 12) => safePublicRpc<TrendingContentItem[]>("getPopularMovies", [], [limit]);
 export const getUpcomingReleases = (limit = 12) => safePublicRpc<UpcomingReleaseItem[]>("getUpcomingReleases", [], [limit]);
 export const getPopularPlatforms = (limit = 8) => safePublicRpc<PlatformContentGroup[]>("getPopularPlatforms", [], [limit]);
+export const getAiringTonight = (limit = 12) => safePublicRpc<ScheduleEntry[]>("getAiringTonight", [], [limit]);
+export const getUpcomingSeasonPremieres = (limit = 12) => safePublicRpc<ScheduleEntry[]>("getUpcomingSeasonPremieres", [], [limit]);
+export const listPlatforms = (params: ListPlatformsParams = {}) => safePublicRpc<Paginated<StreamingPlatform>>(
+  "listPlatforms", emptyPage(params.page, params.pageSize), [params],
+);
+export const getPlatformCountries = () => safePublicRpc<{ code: string; name: string }[]>("getPlatformCountries", []);
+export const getPlatformPage = (slug: string) => safePublicRpc<PlatformPageData | null>("getPlatformPage", null, [slug]);
 export const getHomepageCollections = () => safePublicRpc<ResolvedCuratedCollection[]>("getHomepageCollections", []);
 export const getRecentSeries = (limit = 12) => safePublicRpc<Series[]>("getRecentSeries", [], [limit]);
 export const listSeries = (params: ListSeriesParams = {}) => safePublicRpc<Paginated<Series>>(
