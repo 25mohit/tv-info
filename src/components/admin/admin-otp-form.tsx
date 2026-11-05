@@ -2,7 +2,6 @@
 
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { AlertCircle, CheckCircle2, LoaderCircle, MailCheck, ShieldCheck } from "lucide-react";
-import { useRouter } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -10,7 +9,6 @@ import { authClient } from "@/lib/auth-client";
 import { cn } from "@/lib/utils";
 
 export function AdminOtpForm() {
-  const router = useRouter();
   const initialSendStarted = useRef(false);
   const [code, setCode] = useState("");
   const [codeFocused, setCodeFocused] = useState(false);
@@ -65,9 +63,15 @@ export function AdminOtpForm() {
         setError(result.error.message || "The code could not be verified.");
         return;
       }
+      const sessionResult = await authClient.getSession({
+        fetchOptions: { cache: "no-store" },
+      });
+      if (sessionResult.error || !sessionResult.data) {
+        setError("The code was accepted, but the authenticated session could not be established. Please sign in again.");
+        return;
+      }
       setMessage("Identity confirmed. Opening the admin area…");
-      router.replace("/admin");
-      router.refresh();
+      window.location.replace("/admin");
     } catch {
       setError("Could not verify the code. Check your connection and try again.");
     } finally {
@@ -165,7 +169,7 @@ export function AdminOtpForm() {
             : "Send another code"}
       </Button>
 
-      <Button type="button" variant="link" className="w-full" onClick={() => router.replace("/login")}>
+      <Button type="button" variant="link" className="w-full" onClick={() => window.location.replace("/login")}>
         Cancel and return to sign in
       </Button>
     </div>
