@@ -63,13 +63,6 @@ export function AdminOtpForm() {
         setError(result.error.message || "The code could not be verified.");
         return;
       }
-      const sessionResult = await authClient.getSession({
-        fetchOptions: { cache: "no-store" },
-      });
-      if (sessionResult.error || !sessionResult.data) {
-        setError("The code was accepted, but the authenticated session could not be established. Please sign in again.");
-        return;
-      }
       setMessage("Identity confirmed. Opening the admin area…");
       window.location.replace("/admin");
     } catch {
