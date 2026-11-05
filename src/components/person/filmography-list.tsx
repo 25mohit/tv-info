@@ -3,10 +3,15 @@ import Link from "next/link";
 import { PosterImage } from "@/components/shared/poster-image";
 import { RatingBadge } from "@/components/shared/rating-badge";
 import type { FilmographyEntry } from "@/lib/data/types";
-import { seriesUrl } from "@/lib/entity-url";
+import { movieUrl, seriesUrl } from "@/lib/entity-url";
 import { yearRange } from "@/lib/format";
 
 function FilmographyRow({ entry }: { entry: FilmographyEntry }) {
+  const entity = entry.entity;
+  const href = entry.entityType === "movie" ? movieUrl(entry.movie) : seriesUrl(entry.series);
+  const year = entry.entityType === "movie"
+    ? entry.movie.releaseDate?.slice(0, 4) ?? "—"
+    : yearRange(entry.series);
   const role =
     entry.kind === "cast"
       ? entry.characterName
@@ -16,26 +21,26 @@ function FilmographyRow({ entry }: { entry: FilmographyEntry }) {
 
   return (
     <Link
-      href={seriesUrl(entry.series)}
+      href={href}
       className="group flex items-center gap-4 rounded-lg px-2 py-2.5 transition-all duration-150 hover:bg-accent/50 active:scale-[0.995] active:bg-accent sm:px-3"
     >
       <PosterImage
-        src={entry.series.posterUrl}
+        src={entity.posterUrl}
         alt=""
         sizes="56px"
         className="w-12 shrink-0 sm:w-14"
       />
       <div className="min-w-0 flex-1">
         <p className="truncate font-medium leading-snug group-hover:text-primary">
-          {entry.series.title}
+          {entity.title}
         </p>
         {role ? (
           <p className="truncate text-sm text-muted-foreground">{role}</p>
         ) : null}
       </div>
       <div className="flex shrink-0 flex-col items-end gap-0.5 text-sm text-muted-foreground">
-        <span>{yearRange(entry.series)}</span>
-        <RatingBadge rating={entry.series.rating} className="text-xs" />
+        <span>{year}</span>
+        <RatingBadge rating={entity.rating} className="text-xs" />
       </div>
     </Link>
   );

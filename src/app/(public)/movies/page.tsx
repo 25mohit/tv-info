@@ -6,7 +6,8 @@ import { ProgressiveCatalogGrid } from "@/components/catalog/progressive-catalog
 import { MovieFilterBar } from "@/components/movie/movie-filter-bar";
 import { EmptyState } from "@/components/shared/empty-state";
 import { CardGridSkeleton } from "@/components/shared/skeletons";
-import { getCatalogClassificationOptions, listMovies } from "@/lib/data";
+import { getCatalogClassificationOptions, listGenres, listMovies } from "@/lib/data";
+import type { MovieSort, MovieStatus } from "@/lib/data/types";
 
 export const metadata: Metadata = {
   title: "Movies",
@@ -18,10 +19,13 @@ type MovieSearchParams = Promise<Record<string, string | string[] | undefined>>;
 async function MovieResults({ searchParams }: { searchParams: MovieSearchParams }) {
   const params = await searchParams;
   const first = (value: string | string[] | undefined) => Array.isArray(value) ? value[0] : value;
-  const options = await getCatalogClassificationOptions("movie");
+  const [options, genres] = await Promise.all([getCatalogClassificationOptions("movie"), listGenres()]);
   const requestedCountry = first(params.country);
   const requestedLanguage = first(params.language);
   const requestedIndustry = first(params.industry);
+  const requestedGenre = first(params.genre);
+  const requestedStatus = first(params.status);
+  const requestedSort = first(params.sort);
   const filters = {
     country: options.countries.includes(requestedCountry ?? "")
       ? requestedCountry
@@ -32,17 +36,23 @@ async function MovieResults({ searchParams }: { searchParams: MovieSearchParams 
     industry: options.industries.includes(requestedIndustry ?? "")
       ? requestedIndustry
       : undefined,
+    genre: genres.some((genre) => genre.slug === requestedGenre) ? requestedGenre : undefined,
+    status: ["released", "upcoming"].includes(requestedStatus ?? "") ? requestedStatus as MovieStatus : undefined,
+    sort: ["popular", "newest", "rating", "title"].includes(requestedSort ?? "") ? requestedSort as MovieSort : "popular",
   };
   const result = await listMovies({
     originCountry: filters.country,
     language: filters.language,
     industry: filters.industry,
+    genre: filters.genre,
+    status: filters.status,
+    sort: filters.sort,
     page: 1,
     pageSize: 36,
   });
   return (
     <div className="space-y-6">
-      <MovieFilterBar options={options} />
+      <MovieFilterBar options={options} genres={genres} />
       {result.items.length ? (
         <ProgressiveCatalogGrid
           key={JSON.stringify(filters)}

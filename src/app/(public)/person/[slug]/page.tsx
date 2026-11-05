@@ -62,7 +62,7 @@ export default async function PersonPage({
   const filmography = await getFilmography(person.id);
   const acting = filmography.filter((f) => f.kind === "cast");
   const production = filmography.filter((f) => f.kind === "crew");
-  const distinctSeries = new Set(filmography.map((f) => f.seriesId)).size;
+  const distinctTitles = new Set(filmography.map((f) => `${f.entityType}:${f.entityId}`)).size;
 
   const facts: { label: string; value?: string }[] = [
     {
@@ -128,9 +128,12 @@ export default async function PersonPage({
             <h1 className="font-heading text-3xl font-bold tracking-tight sm:text-4xl">
               {person.name}
             </h1>
-            {distinctSeries > 1 ? (
+            {person.bio ? (
+              <p className="max-w-3xl leading-relaxed text-foreground/85">{person.bio}</p>
+            ) : null}
+            {distinctTitles > 0 ? (
               <Badge variant="secondary">
-                Appears in {distinctSeries} series
+                {distinctTitles} linked {distinctTitles === 1 ? "title" : "titles"}
               </Badge>
             ) : null}
             <EntityEngagement

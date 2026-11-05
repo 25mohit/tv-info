@@ -1,7 +1,10 @@
 export type WatchStatus = "watching" | "planned" | "completed";
 
 export interface WatchlistEntry {
-  seriesId: string;
+  entityType?: "series" | "movie";
+  entityId?: string;
+  /** Retained for migration from the original series-only store. */
+  seriesId?: string;
   slug: string;
   publicId?: string;
   title: string;
@@ -19,11 +22,34 @@ export const accountWatchlistKey = (userId: string) =>
 
 const EMPTY: WatchlistEntry[] = [];
 
+export function watchlistIdentity(entry: Pick<WatchlistEntry, "entityType" | "entityId" | "seriesId">) {
+  const type = entry.entityType ?? "series";
+  const id = entry.entityId ?? entry.seriesId ?? "";
+  return `${type}:${id}`;
+}
+
+function normalizedEntry(entry: WatchlistEntry): WatchlistEntry | null {
+  const entityType = entry.entityType ?? "series";
+  const entityId = entry.entityId ?? entry.seriesId;
+  if (!entityId || !entry.slug || !entry.title) return null;
+  return {
+    ...entry,
+    entityType,
+    entityId,
+    ...(entityType === "series" ? { seriesId: entityId } : { seriesId: undefined }),
+  };
+}
+
 function parseEntries(raw: string | null): WatchlistEntry[] {
   if (!raw) return EMPTY;
   try {
     const value = JSON.parse(raw);
-    return Array.isArray(value) ? value : EMPTY;
+    return Array.isArray(value)
+      ? value.flatMap((entry) => {
+          const normalized = normalizedEntry(entry as WatchlistEntry);
+          return normalized ? [normalized] : [];
+        })
+      : EMPTY;
   } catch {
     return EMPTY;
   }
@@ -90,9 +116,9 @@ export class WatchlistStore {
 
   private clearMergedGuestSnapshot(snapshot: WatchlistEntry[]) {
     if (!snapshot.length) return;
-    const merged = new Map(snapshot.map((entry) => [entry.seriesId, entry]));
+    const merged = new Map(snapshot.map((entry) => [watchlistIdentity(entry), entry]));
     const remaining = this.readKey(GUEST_WATCHLIST_KEY).filter((entry) => {
-      const original = merged.get(entry.seriesId);
+      const original = merged.get(watchlistIdentity(entry));
       return !original || !sameEntry(original, entry);
     });
     this.writeKey(GUEST_WATCHLIST_KEY, remaining);
@@ -106,8 +132,8 @@ export class WatchlistStore {
     const initialPayload = (await initialResponse.json()) as { entries?: WatchlistEntry[] };
     if (!Array.isArray(initialPayload.entries)) return false;
     let serverEntries = initialPayload.entries;
-    const serverIds = new Set(serverEntries.map((entry) => entry.seriesId));
-    const newGuestEntries = guestSnapshot.filter((entry) => !serverIds.has(entry.seriesId));
+    const serverIds = new Set(serverEntries.map(watchlistIdentity));
+    const newGuestEntries = guestSnapshot.filter((entry) => !serverIds.has(watchlistIdentity(entry)));
 
     if (newGuestEntries.length) {
       const mergeResponse = await this.request(userId, "/api/watchlist?merge=guest", {
@@ -186,33 +212,37 @@ export class WatchlistStore {
     const userId = this.activeUserId;
     const key = this.key(userId);
     const previous = this.readKey(key);
-    const entry = { ...series, status, addedAt: Date.now() };
-    this.writeKey(key, [...previous.filter((item) => item.seriesId !== series.seriesId), entry]);
+    const entry = normalizedEntry({ ...series, status, addedAt: Date.now() });
+    if (!entry) return;
+    const identity = watchlistIdentity(entry);
+    this.writeKey(key, [...previous.filter((item) => watchlistIdentity(item) !== identity), entry]);
     if (userId) void this.persistOrRollback(userId, key, previous, entry, "/api/watchlist", {
       method: "POST",
       body: JSON.stringify(entry),
     });
   }
 
-  setStatus(seriesId: string, status: WatchStatus) {
+  setStatus(entityId: string, status: WatchStatus, entityType: "series" | "movie" = "series") {
     const userId = this.activeUserId;
     const key = this.key(userId);
     const previous = this.readKey(key);
-    const next = previous.map((entry) => entry.seriesId === seriesId ? { ...entry, status } : entry);
+    const identity = `${entityType}:${entityId}`;
+    const next = previous.map((entry) => watchlistIdentity(entry) === identity ? { ...entry, status } : entry);
     this.writeKey(key, next);
-    const optimistic = next.find((entry) => entry.seriesId === seriesId);
+    const optimistic = next.find((entry) => watchlistIdentity(entry) === identity);
     if (userId && optimistic) void this.persistOrRollback(userId, key, previous, optimistic, "/api/watchlist", {
       method: "PATCH",
-      body: JSON.stringify({ seriesId, status }),
+      body: JSON.stringify({ entityType, entityId, status }),
     });
   }
 
-  remove(seriesId: string) {
+  remove(entityId: string, entityType: "series" | "movie" = "series") {
     const userId = this.activeUserId;
     const key = this.key(userId);
     const previous = this.readKey(key);
-    this.writeKey(key, previous.filter((entry) => entry.seriesId !== seriesId));
-    if (userId) void this.persistRemovalOrRollback(userId, key, previous, seriesId);
+    const identity = `${entityType}:${entityId}`;
+    this.writeKey(key, previous.filter((entry) => watchlistIdentity(entry) !== identity));
+    if (userId) void this.persistRemovalOrRollback(userId, key, previous, entityId, entityType);
   }
 
   private async persistOrRollback(
@@ -226,7 +256,7 @@ export class WatchlistStore {
     const response = await this.request(userId, path, init);
     if (response?.ok) return;
     const current = this.readKey(key);
-    const currentEntry = current.find((entry) => entry.seriesId === optimistic.seriesId);
+    const currentEntry = current.find((entry) => watchlistIdentity(entry) === watchlistIdentity(optimistic));
     if (currentEntry && sameEntry(currentEntry, optimistic)) this.writeKey(key, previous);
   }
 
@@ -234,15 +264,16 @@ export class WatchlistStore {
     userId: string,
     key: string,
     previous: WatchlistEntry[],
-    seriesId: string,
+    entityId: string,
+    entityType: "series" | "movie",
   ) {
     const response = await this.request(
       userId,
-      `/api/watchlist?seriesId=${encodeURIComponent(seriesId)}`,
+      `/api/watchlist?entityType=${entityType}&entityId=${encodeURIComponent(entityId)}`,
       { method: "DELETE" },
     );
     if (response?.ok) return;
     const current = this.readKey(key);
-    if (!current.some((entry) => entry.seriesId === seriesId)) this.writeKey(key, previous);
+    if (!current.some((entry) => watchlistIdentity(entry) === `${entityType}:${entityId}`)) this.writeKey(key, previous);
   }
 }

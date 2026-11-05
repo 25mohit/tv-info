@@ -5,6 +5,7 @@ import {
   GUEST_WATCHLIST_KEY,
   WatchlistStore,
   accountWatchlistKey,
+  watchlistIdentity,
   type WatchlistEntry,
 } from "./watchlist-store";
 
@@ -37,8 +38,8 @@ function watchlistApi(initial: Record<string, WatchlistEntry[]>) {
     if (method === "GET") return Response.json({ entries: current });
     if (method === "POST" && path.includes("merge=guest")) {
       const incoming = (body as { entries: WatchlistEntry[] }).entries;
-      const existingIds = new Set(current.map((item) => item.seriesId));
-      server.set(userId, [...current, ...incoming.filter((item) => !existingIds.has(item.seriesId))]);
+      const existingIds = new Set(current.map(watchlistIdentity));
+      server.set(userId, [...current, ...incoming.filter((item) => !existingIds.has(watchlistIdentity(item)))]);
       return Response.json({ ok: true }, { status: 201 });
     }
     return Response.json({ ok: true });
@@ -141,4 +142,15 @@ test("storage events invalidate another tab without mixing account scopes", asyn
   firstTab.add({ seriesId: "a", slug: "a", title: "A" });
   secondTab.handleStorageChange(accountWatchlistKey("accountA"));
   assert.deepEqual(secondTab.getSnapshot(), []);
+});
+
+test("series and movies with the same id remain separate watchlist entries", () => {
+  const storage = new MemoryStorage();
+  const api = watchlistApi({});
+  const store = new WatchlistStore(storage, api.fetcher);
+
+  store.add({ entityType: "series", entityId: "42", seriesId: "42", slug: "show", title: "Show" });
+  store.add({ entityType: "movie", entityId: "42", slug: "film", title: "Film" });
+
+  assert.deepEqual(store.getSnapshot().map(watchlistIdentity).sort(), ["movie:42", "series:42"]);
 });

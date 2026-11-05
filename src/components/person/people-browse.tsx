@@ -36,14 +36,15 @@ export async function PeopleBrowse({
   const seriesId = first(sp.series);
   const rawRole = first(sp.role);
   const rawSort = first(sp.sort);
-  const rawMinSeries = Number.parseInt(first(sp.minSeries) ?? "1", 10);
+  const defaultMinSeries = q ? 0 : 1;
+  const rawMinSeries = Number.parseInt(first(sp.minSeries) ?? String(defaultMinSeries), 10);
   const role = ["cast", "crew"].includes(rawRole ?? "")
     ? (rawRole as CreditKind)
     : undefined;
   const sort = SORTS.includes(rawSort as PeopleSort)
     ? (rawSort as PeopleSort)
     : "connected";
-  const minSeries = [1, 2, 3, 5].includes(rawMinSeries) ? rawMinSeries : 1;
+  const minSeries = [0, 1, 2, 3, 5].includes(rawMinSeries) ? rawMinSeries : defaultMinSeries;
 
   const result = await listPeople({
     q,

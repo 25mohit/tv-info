@@ -6,7 +6,7 @@ import { AuthShell } from "@/components/auth/auth-shell";
 
 export const metadata: Metadata = {
   title: "Sign in",
-  description: "Sign in to tvinfo to sync your watchlist and ratings.",
+  description: "Sign in to tvinfo to sync your watchlist.",
   robots: { index: false },
 };
 

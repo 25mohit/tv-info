@@ -17,7 +17,7 @@ interface AuthFormProps {
 const COPY = {
   login: {
     title: "Welcome back",
-    description: "Sign in to sync your watchlist and ratings.",
+    description: "Sign in to sync your watchlist on every device.",
     submit: "Sign in",
     alt: {
       text: "New to tvinfo?",
@@ -27,7 +27,7 @@ const COPY = {
   },
   register: {
     title: "Create your account",
-    description: "Keep your watchlist and ratings on every device.",
+    description: "Keep your watchlist on every device.",
     submit: "Create account",
     alt: { text: "Already have an account?", label: "Sign in", href: "/login" },
   },

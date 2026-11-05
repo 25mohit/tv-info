@@ -56,8 +56,8 @@ export function useWatchlist() {
     store.getServerSnapshot,
   );
 
-  const get = (seriesId: string) =>
-    entries.find((e) => e.seriesId === seriesId);
+  const get = (entityId: string, entityType: "series" | "movie" = "series") =>
+    entries.find((entry) => (entry.entityType ?? "series") === entityType && (entry.entityId ?? entry.seriesId) === entityId);
 
   const add = (
     series: Omit<WatchlistEntry, "status" | "addedAt">,
@@ -66,12 +66,12 @@ export function useWatchlist() {
     store.add(series, status);
   };
 
-  const setStatus = (seriesId: string, status: WatchStatus) => {
-    store.setStatus(seriesId, status);
+  const setStatus = (entityId: string, status: WatchStatus, entityType: "series" | "movie" = "series") => {
+    store.setStatus(entityId, status, entityType);
   };
 
-  const remove = (seriesId: string) => {
-    store.remove(seriesId);
+  const remove = (entityId: string, entityType: "series" | "movie" = "series") => {
+    store.remove(entityId, entityType);
   };
 
   return { entries, get, add, setStatus, remove };

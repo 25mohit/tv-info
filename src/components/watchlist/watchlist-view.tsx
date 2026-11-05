@@ -19,14 +19,19 @@ import {
   type WatchlistEntry,
   type WatchStatus,
 } from "@/hooks/use-watchlist";
-import { seriesUrl } from "@/lib/entity-url";
+import { movieUrl, seriesUrl } from "@/lib/entity-url";
+import { watchlistIdentity } from "@/lib/watchlist-store";
 
 const STATUS_ORDER: WatchStatus[] = ["watching", "planned", "completed"];
 
 function WatchlistRow({ entry }: { entry: WatchlistEntry }) {
+  const entityType = entry.entityType ?? "series";
+  const entityId = entry.entityId ?? entry.seriesId!;
   const href = entry.publicId
-    ? seriesUrl({ slug: entry.slug, publicId: entry.publicId })
-    : `/series/${entry.slug}`;
+    ? entityType === "movie"
+      ? movieUrl({ slug: entry.slug, publicId: entry.publicId })
+      : seriesUrl({ slug: entry.slug, publicId: entry.publicId })
+    : `/${entityType}/${entry.slug}`;
   const { setStatus, remove } = useWatchlist();
 
   return (
@@ -47,7 +52,7 @@ function WatchlistRow({ entry }: { entry: WatchlistEntry }) {
       </Link>
       <Select
         value={entry.status}
-        onValueChange={(v) => setStatus(entry.seriesId, v as WatchStatus)}
+        onValueChange={(v) => setStatus(entityId, v as WatchStatus, entityType)}
       >
         <SelectTrigger
           className="w-36"
@@ -67,7 +72,7 @@ function WatchlistRow({ entry }: { entry: WatchlistEntry }) {
         variant="ghost"
         size="icon"
         aria-label={`Remove ${entry.title} from watchlist`}
-        onClick={() => remove(entry.seriesId)}
+        onClick={() => remove(entityId, entityType)}
       >
         <Trash2 className="size-4" aria-hidden />
       </Button>
@@ -83,7 +88,7 @@ export function WatchlistView() {
       <EmptyState
         icon={BookmarkPlus}
         title="Your watchlist is empty"
-        description="Open any series and choose “Add to watchlist.” Guest entries stay on this device and sync automatically when you sign in."
+        description="Open any series or movie and choose “Add to watchlist.” Guest entries stay on this device and sync automatically when you sign in."
       >
         <Button asChild>
           <Link href="/series">Browse series</Link>
@@ -109,7 +114,7 @@ export function WatchlistView() {
             </h2>
             <ul className="divide-y rounded-xl border bg-card px-4">
               {group.map((entry) => (
-                <WatchlistRow key={entry.seriesId} entry={entry} />
+                <WatchlistRow key={watchlistIdentity(entry)} entry={entry} />
               ))}
             </ul>
           </section>

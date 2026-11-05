@@ -23,7 +23,6 @@ export type CatalogKind = "series" | "movie" | "person";
 type CatalogItem = Series | Movie | PersonListItem;
 
 const BATCH_SIZE = 12;
-const MAX_ADDITIONAL_BATCHES = 4;
 const FIRST_ADDITIONAL_PAGE = 4;
 
 const labels: Record<
@@ -60,7 +59,11 @@ function personSubtitle(item: PersonListItem) {
       : item.creditKinds[0] === "crew"
         ? "Crew"
         : "Cast";
-  return `${item.seriesCount} series · ${role}`;
+  const titles = [
+    item.seriesCount ? `${item.seriesCount} series` : "",
+    item.movieCount ? `${item.movieCount} movies` : "",
+  ].filter(Boolean).join(" · ") || "No linked titles yet";
+  return `${titles} · ${role}`;
 }
 
 function CatalogSearchPrompt({ kind }: { kind: CatalogKind }) {
@@ -77,7 +80,10 @@ function CatalogSearchPrompt({ kind }: { kind: CatalogKind }) {
     const timer = setTimeout(async () => {
       setLoading(true);
       try {
-        const response = await fetch(`/api/search?q=${encodeURIComponent(value)}`, {
+        const endpoint = kind === "person"
+          ? `/api/search/people?q=${encodeURIComponent(value)}&external=1`
+          : `/api/search?q=${encodeURIComponent(value)}&external=1`;
+        const response = await fetch(endpoint, {
           signal: controller.signal,
         });
         if (!response.ok) return;
@@ -226,7 +232,7 @@ export function ProgressiveCatalogGrid({
   const sentinel = useRef<HTMLDivElement>(null);
 
   const loadMore = useCallback(async () => {
-    if (loading || !hasMore || loads >= MAX_ADDITIONAL_BATCHES) return;
+    if (loading || !hasMore) return;
     setLoading(true);
     setError(false);
     try {
@@ -262,7 +268,7 @@ export function ProgressiveCatalogGrid({
 
   useEffect(() => {
     const target = sentinel.current;
-    if (!target || error || !hasMore || loads >= MAX_ADDITIONAL_BATCHES) return;
+    if (!target || error || !hasMore) return;
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries[0]?.isIntersecting) void loadMore();
@@ -273,7 +279,7 @@ export function ProgressiveCatalogGrid({
     return () => observer.disconnect();
   }, [error, hasMore, loadMore, loads]);
 
-  const showSearch = !hasMore || loads >= MAX_ADDITIONAL_BATCHES;
+  const showSearch = !hasMore;
 
   return (
     <div className="space-y-10">

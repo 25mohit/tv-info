@@ -182,6 +182,10 @@ export async function getSeriesCredits(seriesId: string) {
     return { cast: [], crew: [] };
   }
 }
+export const getMovieCredits = (movieId: string) => safePublicRpc<{
+  cast: CastMember[];
+  crew: CrewMember[];
+}>("getMovieCredits", { cast: [], crew: [] }, [movieId]);
 export const listPeople = (params: ListPeopleParams = {}) => params.q
   ? requestBoundRpc<Paginated<PersonListItem>>("listPeople", [params])
   : safePublicRpc<Paginated<PersonListItem>>(

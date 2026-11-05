@@ -14,7 +14,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import type { PeopleFilterOptions, Person, SearchResults } from "@/lib/data/types";
+import type { PeopleFilterOptions, Person } from "@/lib/data/types";
 import { cn } from "@/lib/utils";
 import { personUrl } from "@/lib/entity-url";
 
@@ -76,11 +76,11 @@ export function PeopleFilterBar({
       setPreviewLoading(true);
       try {
         const response = await fetch(
-          `/api/search?q=${encodeURIComponent(query)}`,
+          `/api/search/people?q=${encodeURIComponent(query)}&external=1`,
           { signal: controller.signal },
         );
         if (response.ok) {
-          const results = (await response.json()) as SearchResults;
+          const results = (await response.json()) as { people: Person[] };
           setPreviewPeople(results.people);
         }
       } catch {

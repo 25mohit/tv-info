@@ -15,20 +15,24 @@ import {
   WATCH_STATUS_LABELS,
   type WatchStatus,
 } from "@/hooks/use-watchlist";
-import type { Series } from "@/lib/data/types";
+import type { Movie, Series } from "@/lib/data/types";
 
 const STATUSES = Object.keys(WATCH_STATUS_LABELS) as WatchStatus[];
 
-export function WatchlistButton({ series }: { series: Series }) {
+export function WatchlistButton(props: { series: Series; movie?: never } | { movie: Movie; series?: never }) {
   const { get, add, setStatus, remove } = useWatchlist();
-  const entry = get(series.id);
+  const entity = props.series ?? props.movie;
+  const entityType: "series" | "movie" = props.movie ? "movie" : "series";
+  const entry = get(entity.id, entityType);
 
   const summary = {
-    seriesId: series.id,
-    slug: series.slug,
-    publicId: series.publicId,
-    title: series.title,
-    posterUrl: series.posterUrl,
+    entityType,
+    entityId: entity.id,
+    ...(entityType === "series" ? { seriesId: entity.id } : {}),
+    slug: entity.slug,
+    publicId: entity.publicId,
+    title: entity.title,
+    posterUrl: entity.posterUrl,
   };
 
   return (
@@ -53,7 +57,7 @@ export function WatchlistButton({ series }: { series: Series }) {
           <DropdownMenuItem
             key={status}
             onClick={() =>
-              entry ? setStatus(series.id, status) : add(summary, status)
+              entry ? setStatus(entity.id, status, entityType) : add(summary, status)
             }
           >
             <Check
@@ -68,7 +72,7 @@ export function WatchlistButton({ series }: { series: Series }) {
             <DropdownMenuSeparator />
             <DropdownMenuItem
               variant="destructive"
-              onClick={() => remove(series.id)}
+              onClick={() => remove(entity.id, entityType)}
             >
               <Trash2 className="size-4" aria-hidden />
               Remove

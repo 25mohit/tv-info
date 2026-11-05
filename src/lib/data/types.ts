@@ -129,7 +129,11 @@ export type CreditKind = "cast" | "crew";
 export interface Credit {
   id: string;
   personId: string;
-  seriesId: string;
+  entityType: "series" | "movie";
+  entityId: string;
+  /** Legacy denormalized parent fields retained during migration. */
+  seriesId?: string;
+  movieId?: string;
   kind: CreditKind;
   /** cast only */
   characterName?: string;
@@ -144,6 +148,7 @@ export interface Credit {
 /* ---------- Query params & results ---------- */
 
 export type SeriesSort = "popular" | "title" | "newest" | "rating";
+export type MovieSort = "popular" | "title" | "newest" | "rating";
 
 export interface ListSeriesParams {
   genre?: string;
@@ -157,9 +162,13 @@ export interface ListSeriesParams {
 }
 
 export interface ListMoviesParams {
+  genre?: string;
+  status?: MovieStatus;
+  year?: number;
   originCountry?: string;
   language?: string;
   industry?: string;
+  sort?: MovieSort;
   page?: number;
   pageSize?: number;
 }
@@ -186,9 +195,10 @@ export interface CrewMember extends Credit {
   person: Person;
 }
 
-export interface FilmographyEntry extends Credit {
-  series: Series;
-}
+export type FilmographyEntry = Credit & (
+  | { entityType: "series"; entity: Series; series: Series }
+  | { entityType: "movie"; entity: Movie; movie: Movie }
+);
 
 export interface SearchResults {
   series: Series[];
@@ -214,6 +224,8 @@ export interface ListPeopleParams {
 export interface PersonListItem {
   person: Person;
   seriesCount: number;
+  movieCount: number;
+  creditCount: number;
   creditKinds: CreditKind[];
 }
 
