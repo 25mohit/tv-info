@@ -42,7 +42,7 @@ export default async function HomePage() {
     getPopularPlatforms(8),
     getHomepageCollections(),
     getNotablePeople(12),
-    listGenres(),
+    listGenres("series"),
   ]);
   const hero = featured[0];
 

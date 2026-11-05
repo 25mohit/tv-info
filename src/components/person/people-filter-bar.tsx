@@ -7,6 +7,7 @@ import { ChevronDown, Search, SlidersHorizontal, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import {
   Select,
   SelectContent,
@@ -300,39 +301,33 @@ export function PeopleFilterBar({
           </SelectContent>
         </Select>
 
-        <Select
+        <SearchableSelect
           value={searchParams.get("country") ?? ALL}
           onValueChange={(value) => setParam("country", value)}
-        >
-          <SelectTrigger className="w-full" aria-label="Filter by country">
-            <SelectValue placeholder="Country" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ALL}>Any country</SelectItem>
-            {options.countries.map((country) => (
-              <SelectItem key={country} value={country}>
-                {country}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+          options={[
+            { value: ALL, label: "Any country" },
+            ...options.countries.map((country) => ({ value: country, label: country })),
+          ]}
+          ariaLabel="Filter by country"
+          placeholder="Any country"
+          searchPlaceholder="Search countries…"
+          emptyMessage="No matching country."
+          className="w-full"
+        />
 
-        <Select
+        <SearchableSelect
           value={searchParams.get("series") ?? ALL}
           onValueChange={(value) => setParam("series", value)}
-        >
-          <SelectTrigger className="w-full" aria-label="Filter by credited series">
-            <SelectValue placeholder="Series" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ALL}>Any series</SelectItem>
-            {options.series.map((series) => (
-              <SelectItem key={series.id} value={series.id}>
-                {series.title}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+          options={[
+            { value: ALL, label: "Any series" },
+            ...options.series.map((series) => ({ value: series.id, label: series.title })),
+          ]}
+          ariaLabel="Filter by credited series"
+          placeholder="Any series"
+          searchPlaceholder="Search series…"
+          emptyMessage="No matching series."
+          className="w-full"
+        />
 
         <Select
           value={searchParams.get("minSeries") ?? ALL}

@@ -137,8 +137,12 @@ const cachedSeriesCredits = unstable_cache(
   { revalidate: PUBLIC_DATA_REVALIDATE_SECONDS },
 );
 
-export const listGenres = () => safePublicRpc<Genre[]>("listGenres", []);
-export async function getGenre(slug: string): Promise<Genre | null> { return (await listGenres()).find((genre) => genre.slug === slug) ?? null; }
+export type GenreCatalog = "series" | "movie" | "all";
+export const listGenres = (entityType: GenreCatalog = "all") =>
+  safePublicRpc<Genre[]>("listGenres", [], [entityType]);
+export async function getGenre(slug: string, entityType: GenreCatalog = "all"): Promise<Genre | null> {
+  return (await listGenres(entityType)).find((genre) => genre.slug === slug) ?? null;
+}
 export const getFeaturedSeries = () => safePublicRpc<Series[]>("getFeaturedSeries", []);
 export const getTrendingContent = (limit = 18) => safePublicRpc<TrendingContentItem[]>("getTrendingContent", [], [limit]);
 export const getPopularMovies = (limit = 12) => safePublicRpc<TrendingContentItem[]>("getPopularMovies", [], [limit]);
@@ -204,7 +208,8 @@ export const getStats = () => safePublicRpc<{ series: number; seasons: number; e
   "getStats",
   { series: 0, seasons: 0, episodes: 0, people: 0, credits: 0 },
 );
-export const searchAll = (query: string) => requestBoundRpc<SearchResults>("searchAll", [query]);
+export const searchAll = (query: string, limit?: number) =>
+  requestBoundRpc<SearchResults>("searchAll", limit === undefined ? [query] : [query, limit]);
 
 const cachedSitemapCounts = unstable_cache(
   () => requestRpc<SitemapCounts>(
@@ -212,7 +217,7 @@ const cachedSitemapCounts = unstable_cache(
     [],
     { retries: 3, timeoutMs: SITEMAP_REQUEST_TIMEOUT_MS },
   ),
-  ["tvinfo-sitemap-counts-v2"],
+  ["tvinfo-sitemap-counts-v3"],
   { revalidate: SITEMAP_REVALIDATE_SECONDS },
 );
 const cachedSitemapPage = unstable_cache(
@@ -220,7 +225,7 @@ const cachedSitemapPage = unstable_cache(
     "getSitemapPage", [kind, page * SITEMAP_PAGE_SIZE, SITEMAP_PAGE_SIZE],
     { retries: 3, timeoutMs: SITEMAP_REQUEST_TIMEOUT_MS },
   ),
-  ["tvinfo-sitemap-page-v2"],
+  ["tvinfo-sitemap-page-v3"],
   { revalidate: SITEMAP_REVALIDATE_SECONDS },
 );
 
@@ -239,8 +244,8 @@ export async function getSitemapShardIds() {
   ];
 }
 
-async function enumerate<T>(operation: string, fallback: T): Promise<T> { try { return await publicRpc<T>(operation); } catch { return fallback; } }
-export const getAllGenreSlugs = async () => (await enumerate<Genre[]>("listGenres", [])).map((genre) => genre.slug);
+async function enumerate<T>(operation: string, fallback: T, args: unknown[] = []): Promise<T> { try { return await publicRpc<T>(operation, args); } catch { return fallback; } }
+export const getAllGenreSlugs = async () => (await enumerate<Genre[]>("listGenres", [], ["series"])).map((genre) => genre.slug);
 export const getAllSeriesSlugs = () => enumerate<string[]>("getAllSeriesSlugs", []);
 export const getAllSeriesParams = () => enumerate<{ slug: string; publicId: string }[]>("getAllSeriesParams", []);
 export const getAllPersonSlugs = () => enumerate<string[]>("getAllPersonSlugs", []);

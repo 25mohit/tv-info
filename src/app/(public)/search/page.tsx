@@ -35,11 +35,19 @@ async function SearchResults({
     );
   }
 
-  let results = await searchAll(q);
-  const isEmpty = results.series.length === 0 && results.people.length === 0 && results.movies.length === 0;
-  if (isEmpty && q.length >= 3) {
+  let results = await searchAll(q, 24);
+  const hasMissingCategory =
+    results.series.length === 0 || results.people.length === 0 || results.movies.length === 0;
+  if (hasMissingCategory && q.length >= 3) {
     try {
-      results = await importTmdbSearch(q);
+      const external = await importTmdbSearch(q);
+      const merge = <T extends { id: string }>(local: T[], imported: T[]) =>
+        [...new Map([...local, ...imported].map((item) => [item.id, item])).values()];
+      results = {
+        series: merge(results.series, external.series),
+        people: merge(results.people, external.people),
+        movies: merge(results.movies, external.movies),
+      };
     } catch (error) {
       console.error("TMDB search fallback failed", error instanceof Error ? error.message : error);
     }

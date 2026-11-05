@@ -19,7 +19,7 @@ export default async function SeriesPage({
 }: {
   searchParams: BrowseSearchParams;
 }) {
-  const [genres, classification] = await Promise.all([listGenres(), getCatalogClassificationOptions("series")]);
+  const [genres, classification] = await Promise.all([listGenres("series"), getCatalogClassificationOptions("series")]);
 
   return (
     <div className="container-page space-y-8 py-10">

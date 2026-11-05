@@ -4,6 +4,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import {
   Select,
   SelectContent,
@@ -54,22 +55,15 @@ export function FilterBar({ genres, classification }: FilterBarProps) {
   return (
     <div className="flex flex-wrap items-center gap-2">
       {genres ? (
-        <Select
+        <SearchableSelect
           value={searchParams.get("genre") ?? ALL}
           onValueChange={(v) => setParam("genre", v)}
-        >
-          <SelectTrigger className="w-36" aria-label="Filter by genre">
-            <SelectValue placeholder="Genre" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ALL}>All genres</SelectItem>
-            {genres.map((g) => (
-              <SelectItem key={g.slug} value={g.slug}>
-                {g.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+          options={[{ value: ALL, label: "All genres" }, ...genres.map((genre) => ({ value: genre.slug, label: genre.name }))]}
+          ariaLabel="Filter by genre"
+          placeholder="All genres"
+          searchPlaceholder="Search genres…"
+          className="w-36"
+        />
       ) : null}
 
       <Select
@@ -89,11 +83,11 @@ export function FilterBar({ genres, classification }: FilterBarProps) {
         </SelectContent>
       </Select>
 
-      {classification.countries.length ? <Select value={searchParams.get("country") ?? ALL} onValueChange={(v) => setParam("country", v)}><SelectTrigger className="w-40" aria-label="Filter by origin country"><SelectValue placeholder="Country" /></SelectTrigger><SelectContent><SelectItem value={ALL}>All countries</SelectItem>{classification.countries.map((value) => <SelectItem key={value} value={value}>{countryLabel(value)}</SelectItem>)}</SelectContent></Select> : null}
+      {classification.countries.length ? <SearchableSelect value={searchParams.get("country") ?? ALL} onValueChange={(v) => setParam("country", v)} options={[{ value: ALL, label: "All countries" }, ...classification.countries.map((value) => ({ value, label: countryLabel(value), keywords: value }))]} ariaLabel="Filter by origin country" placeholder="All countries" searchPlaceholder="Search countries…" className="w-40" /> : null}
 
-      {classification.languages.length ? <Select value={searchParams.get("language") ?? ALL} onValueChange={(v) => setParam("language", v)}><SelectTrigger className="w-36" aria-label="Filter by language"><SelectValue placeholder="Language" /></SelectTrigger><SelectContent><SelectItem value={ALL}>All languages</SelectItem>{classification.languages.map((value) => <SelectItem key={value} value={value}>{languageLabel(value)}</SelectItem>)}</SelectContent></Select> : null}
+      {classification.languages.length ? <SearchableSelect value={searchParams.get("language") ?? ALL} onValueChange={(v) => setParam("language", v)} options={[{ value: ALL, label: "All languages" }, ...classification.languages.map((value) => ({ value, label: languageLabel(value), keywords: value }))]} ariaLabel="Filter by language" placeholder="All languages" searchPlaceholder="Search languages…" className="w-36" /> : null}
 
-      {classification.industries.length ? <Select value={searchParams.get("industry") ?? ALL} onValueChange={(v) => setParam("industry", v)}><SelectTrigger className="w-40" aria-label="Filter by industry"><SelectValue placeholder="Industry" /></SelectTrigger><SelectContent><SelectItem value={ALL}>All industries</SelectItem>{classification.industries.map((value) => <SelectItem key={value} value={value}>{industryLabel(value)}</SelectItem>)}</SelectContent></Select> : null}
+      {classification.industries.length ? <SearchableSelect value={searchParams.get("industry") ?? ALL} onValueChange={(v) => setParam("industry", v)} options={[{ value: ALL, label: "All industries" }, ...classification.industries.map((value) => ({ value, label: industryLabel(value), keywords: value }))]} ariaLabel="Filter by industry" placeholder="All industries" searchPlaceholder="Search industries…" className="w-40" /> : null}
 
       <Select
         value={searchParams.get("sort") ?? "popular"}

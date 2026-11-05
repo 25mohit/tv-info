@@ -35,7 +35,7 @@ export default async function MoviePage({ params }: { params: Promise<Params> })
   const movie = await getMovieByPublicId(route.publicId);
   if (!movie) notFound();
   if (route.slug !== movie.slug) redirect(movieUrl(movie));
-  const [allGenres, credits] = await Promise.all([listGenres(), getMovieCredits(movie.id)]);
+  const [allGenres, credits] = await Promise.all([listGenres("movie"), getMovieCredits(movie.id)]);
   const genres = allGenres.filter((genre) => movie.genres.includes(genre.slug));
   return (
     <article>

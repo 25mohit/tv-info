@@ -94,7 +94,7 @@ export default async function SeriesDetailPage({
       getSeasons(series.id),
       getSeriesCredits(series.id),
       getRelatedSeries(series.id),
-      listGenres(),
+      listGenres("series"),
       getTopEpisodes(series.id),
     ]);
   const genres = allGenres.filter((g) => series.genres.includes(g.slug));

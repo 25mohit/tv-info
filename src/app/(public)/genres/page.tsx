@@ -22,12 +22,13 @@ function hueFrom(text: string): number {
 }
 
 export default async function GenresPage() {
-  const genres = await listGenres();
+  const genres = await listGenres("series");
   const cards = await Promise.all(
     genres.map(async (genre) => {
       const result = await listSeries({ genre: genre.slug, pageSize: 50 });
       return {
         ...genre,
+        count: result.total,
         // Top-rated series in the genre provides the card artwork.
         backdrop: result.items.find((s) => s.backdropUrl)?.backdropUrl,
       };
@@ -46,7 +47,7 @@ export default async function GenresPage() {
       </header>
 
       <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {cards.map((genre) => (
+        {cards.filter((genre) => genre.count > 0).map((genre) => (
           <li key={genre.slug}>
             <Link
               href={`/genre/${genre.slug}`}

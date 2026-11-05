@@ -30,7 +30,7 @@ export async function generateMetadata({
   params: Promise<GenreRouteParams>;
 }): Promise<Metadata> {
   const { slug } = await params;
-  const genre = await getGenre(slug);
+  const genre = await getGenre(slug, "series");
   if (!genre) return {};
   return {
     title: `${genre.name} Series`,
@@ -46,7 +46,7 @@ export default async function GenrePage({
   searchParams: BrowseSearchParams;
 }) {
   const { slug } = await params;
-  const [genre, classification] = await Promise.all([getGenre(slug), getCatalogClassificationOptions("series")]);
+  const [genre, classification] = await Promise.all([getGenre(slug, "series"), getCatalogClassificationOptions("series")]);
   if (!genre) notFound();
 
   return (

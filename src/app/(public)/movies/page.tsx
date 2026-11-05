@@ -19,7 +19,7 @@ type MovieSearchParams = Promise<Record<string, string | string[] | undefined>>;
 async function MovieResults({ searchParams }: { searchParams: MovieSearchParams }) {
   const params = await searchParams;
   const first = (value: string | string[] | undefined) => Array.isArray(value) ? value[0] : value;
-  const [options, genres] = await Promise.all([getCatalogClassificationOptions("movie"), listGenres()]);
+  const [options, genres] = await Promise.all([getCatalogClassificationOptions("movie"), listGenres("movie")]);
   const requestedCountry = first(params.country);
   const requestedLanguage = first(params.language);
   const requestedIndustry = first(params.industry);
