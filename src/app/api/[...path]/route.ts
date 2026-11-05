@@ -4,7 +4,12 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const skippedRequestHeaders = new Set(["connection", "content-length", "host"]);
-const skippedResponseHeaders = new Set(["connection", "content-length", "transfer-encoding"]);
+const skippedResponseHeaders = new Set([
+  "connection",
+  "content-encoding",
+  "content-length",
+  "transfer-encoding",
+]);
 const DEFAULT_PROXY_TIMEOUT_MS = 12_000;
 const serverOnlyBackendPaths = new Set(["data"]);
 
@@ -56,6 +61,10 @@ async function proxy(
   });
   const secret = process.env.BACKEND_PROXY_SECRET?.trim();
   if (secret) headers.set("x-backend-proxy-secret", secret);
+  // Node's fetch transparently decompresses upstream responses while retaining
+  // the original content-encoding header. Request an uncompressed body and
+  // strip that header below so browsers never try to decompress JSON twice.
+  headers.set("accept-encoding", "identity");
   headers.set("x-request-id", requestId);
   headers.set("x-forwarded-host", incomingUrl.host);
   headers.set("x-forwarded-proto", incomingUrl.protocol.slice(0, -1));
