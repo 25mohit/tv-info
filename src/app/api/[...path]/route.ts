@@ -6,6 +6,7 @@ export const dynamic = "force-dynamic";
 const skippedRequestHeaders = new Set(["connection", "content-length", "host"]);
 const skippedResponseHeaders = new Set(["connection", "content-length", "transfer-encoding"]);
 const DEFAULT_PROXY_TIMEOUT_MS = 12_000;
+const serverOnlyBackendPaths = new Set(["data"]);
 
 function proxyTimeoutMs() {
   const parsed = Number.parseInt(process.env.BACKEND_PROXY_TIMEOUT_MS ?? "", 10);
@@ -27,10 +28,27 @@ async function proxy(
 ) {
   const { path } = await context.params;
   const incomingUrl = new URL(request.url);
-  const target = new URL(backendUrl(`/api/${path.map(encodeURIComponent).join("/")}`));
-  target.search = incomingUrl.search;
   const requestId = request.headers.get("x-request-id") ?? crypto.randomUUID();
   const startedAt = performance.now();
+
+  // Catalogue RPCs are called directly by trusted server components. Sending
+  // them through this public proxy would let any visitor make Amplify attach
+  // BACKEND_PROXY_SECRET and invoke expensive backend operations.
+  if (path.length > 0 && serverOnlyBackendPaths.has(path[0])) {
+    return Response.json(
+      { error: "Not found." },
+      {
+        status: 404,
+        headers: {
+          "cache-control": "no-store",
+          "x-request-id": requestId,
+        },
+      },
+    );
+  }
+
+  const target = new URL(backendUrl(`/api/${path.map(encodeURIComponent).join("/")}`));
+  target.search = incomingUrl.search;
 
   const headers = new Headers();
   request.headers.forEach((value, key) => {
