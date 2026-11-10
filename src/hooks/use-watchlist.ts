@@ -6,7 +6,7 @@
  * merged into MongoDB automatically after sign-in.
  */
 import { useEffect, useMemo, useSyncExternalStore } from "react";
-import { useSession } from "@/lib/auth-client";
+import { useAuthState } from "@/components/auth/auth-state-provider";
 import {
   WatchlistStore,
   type WatchlistEntry,
@@ -36,7 +36,7 @@ function getBrowserStore() {
 }
 
 export function useWatchlist() {
-  const { data: session, isPending: sessionPending } = useSession();
+  const { data: session, isPending: sessionPending } = useAuthState();
   const userId = session?.user.id;
   const store = useMemo(
     () => typeof window === "undefined" ? serverStore : getBrowserStore(),

@@ -4,11 +4,13 @@ import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { AlertCircle, CheckCircle2, LoaderCircle, MailCheck, ShieldCheck } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { useAuthState } from "@/components/auth/auth-state-provider";
 import { Label } from "@/components/ui/label";
 import { authClient } from "@/lib/auth-client";
 import { cn } from "@/lib/utils";
 
 export function AdminOtpForm() {
+  const { markAuthenticated } = useAuthState();
   const initialSendStarted = useRef(false);
   const [code, setCode] = useState("");
   const [codeFocused, setCodeFocused] = useState(false);
@@ -63,6 +65,7 @@ export function AdminOtpForm() {
         setError(result.error.message || "The code could not be verified.");
         return;
       }
+      markAuthenticated();
       setMessage("Identity confirmed. Opening the admin area…");
       window.location.replace("/admin");
     } catch {

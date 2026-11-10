@@ -11,6 +11,12 @@ import { seriesUrl } from "@/lib/entity-url";
 
 export const revalidate = 3600;
 
+// No platform path has to be generated during the build. Returning an empty
+// list enables on-demand ISR for the first request to each public slug.
+export function generateStaticParams() {
+  return [];
+}
+
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const data = await getPlatformPage((await params).slug);
   return data ? {

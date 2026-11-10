@@ -4,8 +4,10 @@ import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Heart, LoaderCircle } from "lucide-react";
 
+import { useAuthState } from "@/components/auth/auth-state-provider";
 import { Button } from "@/components/ui/button";
 import type { EntityType, EngagementSummary } from "@/lib/analytics";
+import { fetchPublicBackend } from "@/lib/public-backend-client";
 
 const EMPTY: EngagementSummary = { views: 0, likes: 0, liked: false };
 
@@ -20,20 +22,26 @@ export function EntityEngagement({
 }) {
   const pathname = usePathname();
   const router = useRouter();
+  const { isConfirmedAnonymous, isPending: authPending } = useAuthState();
   const [summary, setSummary] = useState(EMPTY);
   const [pending, setPending] = useState(false);
 
   useEffect(() => {
+    if (authPending) return;
     let viewerId = localStorage.getItem("tvinfo-viewer-id");
     if (!viewerId) {
       viewerId = crypto.randomUUID();
       localStorage.setItem("tvinfo-viewer-id", viewerId);
     }
-    void fetch("/api/analytics/view", {
+    const request = {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ entityType, entityId, publicId, viewerId, path: pathname }),
-    }).then(async (response) => {
+    } satisfies RequestInit;
+    void (isConfirmedAnonymous
+      ? fetchPublicBackend("/api/analytics/view", request)
+      : fetch("/api/analytics/view", request)
+    ).then(async (response) => {
       if (response.ok) {
         setSummary(await response.json() as EngagementSummary);
         return;
@@ -44,7 +52,7 @@ export function EntityEngagement({
         .then((response) => response.ok ? response.json() : EMPTY)
         .then(setSummary);
     }).catch(() => undefined);
-  }, [entityId, entityType, pathname, publicId]);
+  }, [authPending, entityId, entityType, isConfirmedAnonymous, pathname, publicId]);
 
   async function toggleLike() {
     setPending(true);

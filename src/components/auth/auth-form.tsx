@@ -6,6 +6,7 @@ import { AlertCircle, CheckCircle2, Eye, EyeOff, LoaderCircle } from "lucide-rea
 import { useRouter, useSearchParams } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
+import { useAuthState } from "@/components/auth/auth-state-provider";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { signIn, signUp } from "@/lib/auth-client";
@@ -61,6 +62,12 @@ function GoogleIcon() {
  * flow arrives with the backend (Better Auth) without changing this markup.
  */
 export function AuthForm({ mode }: AuthFormProps) {
+  const {
+    finishAuthAttempt,
+    markAuthenticated,
+    markAwaitingVerification,
+    markUnknown,
+  } = useAuthState();
   const router = useRouter();
   const searchParams = useSearchParams();
   const [error, setError] = useState<string | null>(null);
@@ -79,6 +86,7 @@ export function AuthForm({ mode }: AuthFormProps) {
     setPending(true);
     setError(null);
     setSuccess(null);
+    markUnknown();
     const email = String(formData.get("email") ?? "");
     const password = String(formData.get("password") ?? "");
     const result =
@@ -92,6 +100,7 @@ export function AuthForm({ mode }: AuthFormProps) {
           });
 
     if (result.error) {
+      finishAuthAttempt();
       setError(result.error.message || "Unable to continue. Please try again.");
       setPending(false);
       return;
@@ -107,10 +116,12 @@ export function AuthForm({ mode }: AuthFormProps) {
       return;
     }
     if (mode === "register" && !result.data?.token) {
+      markAwaitingVerification();
       setSuccess("Account created. Check your inbox to verify your email before signing in.");
       setPending(false);
       return;
     }
+    markAuthenticated();
     router.push(callbackURL);
     router.refresh();
   }
@@ -132,8 +143,10 @@ export function AuthForm({ mode }: AuthFormProps) {
         onClick={async () => {
           setPending(true);
           setError(null);
+          markUnknown();
           const result = await signIn.social({ provider: "google", callbackURL });
           if (result?.error) {
+            finishAuthAttempt();
             setError(
               result.error.message ||
                 "Google sign-in is not configured for this environment.",

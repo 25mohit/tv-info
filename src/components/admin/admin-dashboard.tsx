@@ -16,7 +16,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { useSession } from "@/lib/auth-client";
+import { useAuthState } from "@/components/auth/auth-state-provider";
 
 type EntityType = "series" | "person" | "movie";
 type CatalogSort = "record" | "views" | "likes";
@@ -229,7 +229,7 @@ function AdminDashboardContent() {
 }
 
 export function AdminDashboard({ expectedUserId }: { expectedUserId: string }) {
-  const { data: session, isPending } = useSession();
+  const { data: session, isPending } = useAuthState();
   // The server has already authorized this exact user in app/admin/page.tsx.
   // Matching the session id here also rejects logout and account switching.
   const isAuthorizedSession = session?.user.id === expectedUserId;

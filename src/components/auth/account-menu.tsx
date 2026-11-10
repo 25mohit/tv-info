@@ -5,6 +5,7 @@ import Link from "next/link";
 import { LoaderCircle, LogOut, Shield, UserRound } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { useAuthState } from "@/components/auth/auth-state-provider";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -13,10 +14,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { signOut, useSession } from "@/lib/auth-client";
+import { signOut } from "@/lib/auth-client";
 
 export function AccountMenu() {
-  const { data: session, isPending } = useSession();
+  const { data: session, isPending, markAnonymous } = useAuthState();
   const [signingOut, setSigningOut] = useState(false);
 
   async function handleSignOut() {
@@ -27,6 +28,7 @@ export function AccountMenu() {
       setSigningOut(false);
       return;
     }
+    markAnonymous();
     // A hard replacement clears the client router cache and all in-memory
     // admin data, while also removing /admin from browser history.
     window.location.replace("/");

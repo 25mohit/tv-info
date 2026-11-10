@@ -1,4 +1,5 @@
 import { backendUrl } from "@/lib/backend";
+import { proxyPolicy } from "@/lib/api-proxy-policy";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -11,7 +12,26 @@ const skippedResponseHeaders = new Set([
   "transfer-encoding",
 ]);
 const DEFAULT_PROXY_TIMEOUT_MS = 12_000;
-const serverOnlyBackendPaths = new Set(["data"]);
+const MAX_PROXY_BODY_BYTES = 1_048_576;
+
+function localError(
+  error: string,
+  status: number,
+  requestId: string,
+  extraHeaders?: HeadersInit,
+) {
+  return Response.json(
+    { error },
+    {
+      status,
+      headers: {
+        "cache-control": "private, no-store, max-age=0",
+        "x-request-id": requestId,
+        ...extraHeaders,
+      },
+    },
+  );
+}
 
 function proxyTimeoutMs() {
   const parsed = Number.parseInt(process.env.BACKEND_PROXY_TIMEOUT_MS ?? "", 10);
@@ -36,20 +56,19 @@ async function proxy(
   const requestId = request.headers.get("x-request-id") ?? crypto.randomUUID();
   const startedAt = performance.now();
 
-  // Catalogue RPCs are called directly by trusted server components. Sending
-  // them through this public proxy would let any visitor make Amplify attach
-  // BACKEND_PROXY_SECRET and invoke expensive backend operations.
-  if (path.length > 0 && serverOnlyBackendPaths.has(path[0])) {
-    return Response.json(
-      { error: "Not found." },
-      {
-        status: 404,
-        headers: {
-          "cache-control": "no-store",
-          "x-request-id": requestId,
-        },
-      },
+  const policy = proxyPolicy(path, request.method);
+  if (!policy.allowed) {
+    return localError(
+      policy.status === 405 ? "Method not allowed." : "Not found.",
+      policy.status ?? 404,
+      requestId,
+      policy.allow ? { allow: policy.allow } : undefined,
     );
+  }
+
+  const declaredLength = Number.parseInt(request.headers.get("content-length") ?? "", 10);
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_PROXY_BODY_BYTES) {
+    return localError("Request body too large.", 413, requestId);
   }
 
   const target = new URL(backendUrl(`/api/${path.map(encodeURIComponent).join("/")}`));
@@ -71,10 +90,17 @@ async function proxy(
 
   let upstream: Response;
   try {
+    let body: ArrayBuffer | undefined;
+    if (request.method !== "GET" && request.method !== "HEAD") {
+      body = await request.arrayBuffer();
+      if (body.byteLength > MAX_PROXY_BODY_BYTES) {
+        return localError("Request body too large.", 413, requestId);
+      }
+    }
     upstream = await fetch(target, {
       method: request.method,
       headers,
-      body: request.method === "GET" || request.method === "HEAD" ? undefined : await request.arrayBuffer(),
+      body,
       redirect: "manual",
       cache: "no-store",
       signal: AbortSignal.any([request.signal, AbortSignal.timeout(proxyTimeoutMs())]),
@@ -92,7 +118,13 @@ async function proxy(
     }));
     return Response.json(
       { error: errorCategory === "timeout" ? "Backend request timed out." : "Backend service unavailable." },
-      { status: errorCategory === "timeout" ? 504 : 502, headers: { "x-request-id": requestId } },
+      {
+        status: errorCategory === "timeout" ? 504 : 502,
+        headers: {
+          "cache-control": "private, no-store, max-age=0",
+          "x-request-id": requestId,
+        },
+      },
     );
   }
   const responseHeaders = new Headers();
@@ -103,6 +135,9 @@ async function proxy(
   const cookies = getSetCookie?.call(upstream.headers) ?? (upstream.headers.get("set-cookie") ? [upstream.headers.get("set-cookie")!] : []);
   for (const cookie of cookies) responseHeaders.append("set-cookie", cookie);
   responseHeaders.set("x-request-id", requestId);
+  if (policy.sensitive) {
+    responseHeaders.set("cache-control", "private, no-store, max-age=0");
+  }
   const durationMs = Math.round(performance.now() - startedAt);
   if (durationMs >= 1_000 || upstream.status >= 500) {
     console.info(JSON.stringify({
@@ -119,6 +154,7 @@ async function proxy(
 }
 
 export const GET = proxy;
+export const HEAD = proxy;
 export const POST = proxy;
 export const PUT = proxy;
 export const PATCH = proxy;

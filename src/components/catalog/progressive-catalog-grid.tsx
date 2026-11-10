@@ -18,6 +18,7 @@ import type {
   Series,
 } from "@/lib/data/types";
 import { movieUrl, personUrl, seriesUrl } from "@/lib/entity-url";
+import { fetchPublicBackend } from "@/lib/public-backend-client";
 
 export type CatalogKind = "series" | "movie" | "person";
 type CatalogItem = Series | Movie | PersonListItem;
@@ -244,7 +245,7 @@ export function ProgressiveCatalogGrid({
       for (const [key, value] of Object.entries(params)) {
         if (value) search.set(key, value);
       }
-      const response = await fetch(`/api/catalog?${search.toString()}`);
+      const response = await fetchPublicBackend(`/api/catalog?${search.toString()}`);
       if (!response.ok) throw new Error("Unable to load more catalog items.");
       const batch = (await response.json()) as {
         items: CatalogItem[];

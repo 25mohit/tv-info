@@ -7,7 +7,7 @@ frontend:
         - npm ci
     build:
       commands:
-        - env | grep -E '^(BACKEND_API_URL|BACKEND_PROXY_SECRET|BACKEND_REQUEST_TIMEOUT_MS|BACKEND_PROXY_TIMEOUT_MS|NEXT_PUBLIC_SITE_URL)=' >> .env.production || true
+        - env | grep -E '^(BACKEND_API_URL|BACKEND_PROXY_SECRET|BACKEND_REQUEST_TIMEOUT_MS|BACKEND_PROXY_TIMEOUT_MS|NEXT_PUBLIC_BACKEND_API_URL|NEXT_PUBLIC_SITE_URL)=' >> .env.production || true
         - npm run build
   artifacts:
     baseDirectory: .next
