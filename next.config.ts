@@ -1,6 +1,13 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  experimental: {
+    // Catalog pages perform several backend reads while being prerendered.
+    // Keep static generation deliberately sequential so a production build
+    // cannot overwhelm the API and cache fallback/empty responses.
+    staticGenerationMaxConcurrency: 1,
+    staticGenerationMinPagesPerWorker: 1_000,
+  },
   async headers() {
     const privateNoStoreHeaders = [
       { key: "Cache-Control", value: "private, no-store, max-age=0" },

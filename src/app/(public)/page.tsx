@@ -33,7 +33,10 @@ import {
 import { seasonLabel, yearRange } from "@/lib/format";
 import { seriesUrl } from "@/lib/entity-url";
 
-export const revalidate = 3600;
+// The homepage is a live catalog view. Rendering it per request prevents a
+// temporary backend failure during deployment from becoming a cached empty
+// homepage for the entire revalidation window.
+export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
   const [featured, trending, popularMovies, recent, upcoming, platforms, collections, notablePeople, genres, tonight, seasonPremieres] = await Promise.all([
