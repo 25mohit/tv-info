@@ -1,8 +1,8 @@
 # tvinfo.space frontend
 
-The Amplify-hosted Next.js frontend for TV Info. Database access,
-authentication logic, SES, TMDB synchronization, analytics persistence, and
-admin mutations live in the sibling `tv-info-backend` project.
+The Next.js frontend for TV Info. Database access, authentication logic, SES,
+TMDB synchronization, analytics persistence, and admin mutations live in the
+separate `tv-info-backend` project.
 
 ## Runtime architecture
 
@@ -48,3 +48,35 @@ npm run build
 The backend must be reachable at `BACKEND_API_URL` for live catalog pages and
 account functionality. Production routes are request-rendered so catalog
 updates become visible without rebuilding Amplify.
+
+## Self-hosted Docker deployment
+
+The frontend can run as a production Docker container beside the backend. The
+Compose file expects the backend Compose project to already be running and
+connects to its Docker network so `http://api:5001` resolves internally.
+
+On the server, copy `.env.docker.example` to `.env.docker`, set the same
+`BACKEND_PROXY_SECRET` used by the backend, and verify the backend network name.
+Then run:
+
+```bash
+docker compose --env-file .env.docker build
+docker compose --env-file .env.docker up -d
+docker compose --env-file .env.docker ps
+curl http://127.0.0.1:3000
+```
+
+The frontend binds only to `127.0.0.1:3000`. A Cloudflare Tunnel or another
+reverse proxy should publish that local origin as `https://tvinfo.space`.
+Do not expose port 3000 directly to the internet.
+
+Start the backend first from the sibling `tv-info-backend` directory:
+
+```bash
+docker compose up -d
+docker compose ps
+curl http://127.0.0.1:5001/api/health
+```
+
+If the backend was started with a custom Compose project name, find its network
+with `docker network ls` and set `BACKEND_DOCKER_NETWORK` in `.env.docker`.
