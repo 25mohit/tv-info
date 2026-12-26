@@ -1,0 +1,103 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { EMPTY_SEARCH_RESULTS, SearchLifecycle, type SearchLifecycleState } from "./search-lifecycle";
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((next) => { resolve = next; });
+  return { promise, resolve };
+}
+
+function response(results: SearchLifecycleState["results"]) {
+  return Response.json(results);
+}
+
+const results = (name: string): SearchLifecycleState["results"] => ({
+  series: [],
+  people: [{ id: name, publicId: name, slug: name, name }],
+  movies: [],
+});
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+test("below-threshold input clears pending state and ignores an abort-ignoring response", async () => {
+  const first = deferred<Response>();
+  const signals: AbortSignal[] = [];
+  let state: SearchLifecycleState = { loading: false, results: EMPTY_SEARCH_RESULTS };
+  const lifecycle = new SearchLifecycle({
+    debounceMs: 0,
+    fetcher: async (_input, init) => {
+      signals.push(init?.signal as AbortSignal);
+      return first.promise;
+    },
+    onStateChange: (next) => { state = next; },
+  });
+
+  lifecycle.start("ab");
+  assert.deepEqual(state, { loading: true, results: EMPTY_SEARCH_RESULTS });
+  await tick();
+  lifecycle.start("a");
+  assert.deepEqual(state, { loading: false, results: EMPTY_SEARCH_RESULTS });
+  assert.equal(signals[0].aborted, true);
+
+  first.resolve(response(results("stale")));
+  await tick();
+  assert.deepEqual(state, { loading: false, results: EMPTY_SEARCH_RESULTS });
+});
+
+test("closing then reopening clears the old request before the new query resolves", async () => {
+  const first = deferred<Response>();
+  const second = deferred<Response>();
+  const requests = [first, second];
+  let state: SearchLifecycleState = { loading: false, results: EMPTY_SEARCH_RESULTS };
+  const lifecycle = new SearchLifecycle({
+    debounceMs: 0,
+    fetcher: async () => requests.shift()!.promise,
+    onStateChange: (next) => { state = next; },
+  });
+
+  lifecycle.start("ab");
+  await tick();
+  lifecycle.cancel();
+  assert.deepEqual(state, { loading: false, results: EMPTY_SEARCH_RESULTS });
+  lifecycle.start("cd");
+  await tick();
+  first.resolve(response(results("closed")));
+  second.resolve(response(results("reopened")));
+  await tick();
+
+  assert.equal(state.loading, false);
+  assert.equal(state.results.people[0]?.id, "reopened");
+});
+
+test("the latest query wins when mock responses arrive out of order", async () => {
+  const initial = deferred<Response>();
+  const stale = deferred<Response>();
+  const latest = deferred<Response>();
+  const requests = [initial, stale, latest];
+  let state: SearchLifecycleState = { loading: false, results: EMPTY_SEARCH_RESULTS };
+  const lifecycle = new SearchLifecycle({
+    debounceMs: 0,
+    fetcher: async () => requests.shift()!.promise,
+    onStateChange: (next) => { state = next; },
+  });
+
+  lifecycle.start("first");
+  await tick();
+  initial.resolve(response(results("first")));
+  await tick();
+  assert.equal(state.results.people[0]?.id, "first");
+
+  lifecycle.start("stale");
+  await tick();
+  lifecycle.start("latest");
+  assert.deepEqual(state, { loading: true, results: EMPTY_SEARCH_RESULTS });
+  await tick();
+  latest.resolve(response(results("latest")));
+  await tick();
+  stale.resolve(response(results("stale")));
+  await tick();
+
+  assert.equal(state.loading, false);
+  assert.equal(state.results.people[0]?.id, "latest");
+});
