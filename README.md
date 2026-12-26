@@ -4,6 +4,12 @@ The Next.js frontend for TV Info. Database access, authentication logic, SES,
 TMDB synchronization, analytics persistence, and admin mutations live in the
 separate `tv-info-backend` project.
 
+## Contributing
+
+Use Node.js 22 and npm. Run `npm ci`, then `npm test`, `npm run lint`, `npm run typecheck` and `npm run build` as appropriate. Copy `.env.example` to an ignored `.env.local` only with an authorized local or demo backend. Catalog and account paths depend on the separate backend; a fully independent mock backend is not yet provided. Never use production credentials or real user data.
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for setup and review guidance.
+
 ## Runtime architecture
 
 - Pages and server components call `src/lib/data/index.ts`, which uses the
@@ -80,3 +86,8 @@ curl http://127.0.0.1:5001/api/health
 
 If the backend was started with a custom Compose project name, find its network
 with `docker network ls` and set `BACKEND_DOCKER_NETWORK` in `.env.docker`.
+
+
+## License
+
+Original frontend software and documentation are licensed under [MIT](LICENSE); see [LICENSE-SCOPE.md](LICENSE-SCOPE.md) for branding, third-party catalogue/media, assets, backend and other exclusions.
