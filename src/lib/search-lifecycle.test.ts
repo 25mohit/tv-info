@@ -20,6 +20,21 @@ const results = (name: string): SearchLifecycleState["results"] => ({
 });
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
+test("the default fetcher works with a browser-style receiver check", async (t) => {
+  t.mock.method(globalThis, "fetch", async function (this: unknown) {
+    if (this !== undefined && this !== globalThis) throw new TypeError("Illegal invocation");
+    return response(results("found"));
+  });
+  const completed = deferred<SearchLifecycleState>();
+  const lifecycle = new SearchLifecycle({
+    debounceMs: 0,
+    onStateChange: (state) => { if (!state.loading) completed.resolve(state); },
+  });
+
+  lifecycle.start("ab");
+  assert.deepEqual((await completed.promise).results, results("found"));
+});
+
 test("below-threshold input clears pending state and ignores an abort-ignoring response", async () => {
   const first = deferred<Response>();
   const signals: AbortSignal[] = [];

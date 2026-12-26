@@ -15,13 +15,11 @@ type SearchLifecycleOptions = {
 
 /** Keeps search UI state tied to the most recent query, even if abort is ignored. */
 export class SearchLifecycle {
-  private readonly fetcher: typeof fetch;
   private readonly debounceMs: number;
   private controller: AbortController | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(private readonly options: SearchLifecycleOptions) {
-    this.fetcher = options.fetcher ?? fetch;
     this.debounceMs = options.debounceMs ?? 450;
   }
 
@@ -37,7 +35,8 @@ export class SearchLifecycle {
     this.options.onStateChange({ loading: true, results: EMPTY_SEARCH_RESULTS });
     this.timer = setTimeout(async () => {
       try {
-        const response = await this.fetcher(`/api/search?q=${encodeURIComponent(query)}&external=1`, {
+        const fetcher = this.options.fetcher ?? fetch;
+        const response = await fetcher(`/api/search?q=${encodeURIComponent(query)}&external=1`, {
           signal: controller.signal,
         });
         const results = response.ok ? await response.json() as SearchResults : EMPTY_SEARCH_RESULTS;
