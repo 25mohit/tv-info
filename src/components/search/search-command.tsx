@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { Film, LoaderCircle, Search, Star, Tv, User } from "lucide-react";
@@ -18,8 +18,9 @@ import {
 } from "@/components/ui/command";
 import type { SearchResults, TrendingContentItem } from "@/lib/data/types";
 import { movieUrl, personUrl, seriesUrl } from "@/lib/entity-url";
+import { EMPTY_SEARCH_RESULTS, SearchLifecycle } from "@/lib/search-lifecycle";
 
-const EMPTY: SearchResults = { series: [], people: [], movies: [] };
+const EMPTY: SearchResults = EMPTY_SEARCH_RESULTS;
 const subscribeToPlatform = () => () => {};
 const isApplePlatform = () => /Mac|iPhone|iPad|iPod/i.test(navigator.platform);
 const serverApplePlatform = () => true;
@@ -64,6 +65,12 @@ export function SearchCommand({ initialSuggestions }: { initialSuggestions: Tren
   const [results, setResults] = useState<SearchResults>(EMPTY);
   const [loading, setLoading] = useState(false);
   const [suggestions, setSuggestions] = useState(() => initialSuggestions.slice(0, 6));
+  const search = useMemo(() => new SearchLifecycle({
+    onStateChange: (state) => {
+      setResults(state.results);
+      setLoading(state.loading);
+    },
+  }), []);
 
   const changeOpen = (next: boolean) => {
     if (next) setSuggestions(randomSuggestions(initialSuggestions));
@@ -86,27 +93,10 @@ export function SearchCommand({ initialSuggestions }: { initialSuggestions: Tren
   }, [initialSuggestions, open]);
 
   useEffect(() => {
-    const q = query.trim();
-    if (!open || q.length < 2) return;
-    const controller = new AbortController();
-    const timer = setTimeout(async () => {
-      setLoading(true);
-      try {
-        const res = await fetch(`/api/search?q=${encodeURIComponent(q)}&external=1`, {
-          signal: controller.signal,
-        });
-        if (res.ok) setResults(await res.json());
-      } catch {
-        // aborted or offline — keep previous results
-      } finally {
-        if (!controller.signal.aborted) setLoading(false);
-      }
-    }, 450);
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [query, open]);
+    if (open) search.start(query.trim());
+    else search.cancel();
+    return () => search.stop();
+  }, [query, open, search]);
 
   const go = (href: string) => {
     setOpen(false);
