@@ -6,6 +6,18 @@ separate `tv-info-backend` project.
 
 ## Contributing
 
+First-time and experienced contributors are welcome. Start with the [open issues](https://github.com/25mohit/tv-info/issues) and [open pull requests](https://github.com/25mohit/tv-info/pulls) to avoid duplicating work. Issues marked **good first issue** or **help wanted** are useful starting points when available.
+
+**Where to help:** Accessible keyboard and search interactions; watchlist and loading behavior; automated frontend tests and independent local-development fixtures.
+
+1. Read [CONTRIBUTING.md](CONTRIBUTING.md) and fork the repository from `develop`.
+2. Reproduce the issue locally, or explain your proposed improvement and how to test it. For larger changes, discuss the scope first.
+3. Open a focused PR targeting `develop`, with relevant tests and concise verification evidence. Note any limitations and disclose material AI assistance.
+
+If you would like to collaborate on a task, describe the part you can contribute in the relevant issue. Agree on the scope with your collaborator, credit actual shared work using GitHub's [co-author guidance](https://docs.github.com/en/pull-requests/how-tos/commit-changes/creating-a-commit-with-multiple-authors), and keep reviews constructive. Use local or authorized demo data and do not access production accounts or credentials.
+
+### Contributor setup and checks
+
 Use Node.js 22 and npm. Run `npm ci`, then `npm test`, `npm run lint`, `npm run typecheck` and `npm run build` as appropriate. Copy `.env.example` to an ignored `.env.local` only with an authorized local or demo backend. Catalog and account paths depend on the separate backend; a fully independent mock backend is not yet provided. Never use production credentials or real user data.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for setup and review guidance.
