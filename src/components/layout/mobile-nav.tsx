@@ -4,6 +4,9 @@ import { useState } from "react";
 import Link from "next/link";
 import { Menu, Tv } from "lucide-react";
 
+import { useAuthState } from "@/components/auth/auth-state-provider";
+import { MobileAccountActions } from "@/components/auth/mobile-account-actions";
+import { useAccountSignOut } from "@/components/auth/use-account-sign-out";
 import { NAV_LINKS } from "@/components/layout/nav-links";
 import { Button } from "@/components/ui/button";
 import {
@@ -16,6 +19,8 @@ import {
 
 export function MobileNav() {
   const [open, setOpen] = useState(false);
+  const auth = useAuthState();
+  const { signingOut, handleSignOut } = useAccountSignOut();
 
   return (
     <Sheet open={open} onOpenChange={setOpen}>
@@ -56,9 +61,12 @@ export function MobileNav() {
           >
             <Link href="/watchlist">Watchlist</Link>
           </Button>
-          <Button className="mt-4" asChild onClick={() => setOpen(false)}>
-            <Link href="/login">Sign in</Link>
-          </Button>
+          <MobileAccountActions
+            auth={auth}
+            signingOut={signingOut}
+            onNavigate={() => setOpen(false)}
+            onSignOut={() => void handleSignOut()}
+          />
         </nav>
       </SheetContent>
     </Sheet>
