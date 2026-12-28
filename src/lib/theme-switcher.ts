@@ -8,8 +8,16 @@ export const THEME_OPTION_VALUES: readonly ThemeOptionValue[] = [
 
 const DEFAULT_INDEX = THEME_OPTION_VALUES.indexOf("system");
 
-/** Returns the index of the active theme option, falling back to "system". */
-export function resolveActiveThemeIndex(theme: string | undefined): number {
+/**
+ * Returns the index of the active theme option, falling back to "system".
+ * Before mount, always returns the default index so SSR and initial client
+ * hydration agree even when a saved theme is already available on the client.
+ */
+export function resolveActiveThemeIndex(
+  theme: string | undefined,
+  mounted = true,
+): number {
+  if (!mounted) return DEFAULT_INDEX;
   const index = THEME_OPTION_VALUES.indexOf(theme as ThemeOptionValue);
   return index === -1 ? DEFAULT_INDEX : index;
 }

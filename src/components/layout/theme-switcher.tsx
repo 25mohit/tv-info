@@ -33,7 +33,7 @@ export function ThemeSwitcher() {
     mountedStore.getSnapshot,
     mountedStore.getServerSnapshot,
   );
-  const activeIndex = resolveActiveThemeIndex(theme);
+  const activeIndex = resolveActiveThemeIndex(theme, mounted);
 
   function handleKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     const nextIndex = getNextThemeIndex(index, event.key, OPTIONS.length);

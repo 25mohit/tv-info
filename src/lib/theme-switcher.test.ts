@@ -15,6 +15,19 @@ test("resolveActiveThemeIndex matches known themes and falls back to system", ()
   assert.equal(resolveActiveThemeIndex("unknown"), 1);
 });
 
+test("resolveActiveThemeIndex gates saved themes until mount for hydration safety", () => {
+  const serverIndex = resolveActiveThemeIndex(undefined, false);
+  assert.equal(serverIndex, 1);
+
+  for (const savedTheme of ["light", "system", "dark", "unknown"]) {
+    assert.equal(resolveActiveThemeIndex(savedTheme, false), serverIndex);
+  }
+
+  assert.equal(resolveActiveThemeIndex("light", true), 0);
+  assert.equal(resolveActiveThemeIndex("system", true), 1);
+  assert.equal(resolveActiveThemeIndex("dark", true), 2);
+});
+
 test("getNextThemeIndex advances and wraps with ArrowRight and ArrowDown", () => {
   assert.equal(getNextThemeIndex(0, "ArrowRight"), 1);
   assert.equal(getNextThemeIndex(1, "ArrowRight"), 2);
