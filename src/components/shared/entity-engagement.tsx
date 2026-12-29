@@ -7,6 +7,7 @@ import { Heart, LoaderCircle } from "lucide-react";
 import { useAuthState } from "@/components/auth/auth-state-provider";
 import { Button } from "@/components/ui/button";
 import type { EntityType, EngagementSummary } from "@/lib/analytics";
+import { requestToggleLike } from "@/lib/engagement-toggle";
 import { fetchPublicBackend } from "@/lib/public-backend-client";
 
 const EMPTY: EngagementSummary = { views: 0, likes: 0, liked: false };
@@ -56,17 +57,24 @@ export function EntityEngagement({
 
   async function toggleLike() {
     setPending(true);
-    const response = await fetch("/api/engagement", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ entityType, entityId, publicId }),
-    });
-    if (response.status === 401) {
-      router.push(`/login?callbackUrl=${encodeURIComponent(pathname)}`);
-    } else if (response.ok) {
-      setSummary(await response.json());
+    try {
+      const result = await requestToggleLike(() =>
+        fetch("/api/engagement", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ entityType, entityId, publicId }),
+        }),
+      );
+      if (result.outcome === "unauthorized") {
+        router.push(`/login?callbackUrl=${encodeURIComponent(pathname)}`);
+      } else if (result.outcome === "updated") {
+        setSummary(result.summary);
+      }
+    } finally {
+      // Always release the button, including when the request rejects or
+      // the response body is not valid JSON, so the user can retry.
+      setPending(false);
     }
-    setPending(false);
   }
 
   return (
