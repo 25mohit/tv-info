@@ -24,16 +24,9 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for setup and review guidance.
 
 ## Contributors
 
-Thank you to the contributors whose pull requests have been merged into this project. Select a card to visit their GitHub profile.
+Thank you to everyone who has contributed to this project!
 
-<table>
-  <tr>
-    <td align="center"><a href="https://github.com/Mahdere2"><img src="https://avatars.githubusercontent.com/u/120842516?v=4&s=160" width="80" height="80" alt="Mahdere2"/><br/><strong>@Mahdere2</strong></a><br/><a href="https://github.com/25mohit/tv-info/pull/3">PR #3</a></td>
-    <td align="center"><a href="https://github.com/Shubham-Mohite7"><img src="https://avatars.githubusercontent.com/u/194464598?v=4&s=160" width="80" height="80" alt="Shubham-Mohite7"/><br/><strong>@Shubham-Mohite7</strong></a><br/><a href="https://github.com/25mohit/tv-info/pull/5">PR #5</a></td>
-    <td align="center"><a href="https://github.com/daichunghy"><img src="https://avatars.githubusercontent.com/u/112932824?v=4&s=160" width="80" height="80" alt="daichunghy"/><br/><strong>@daichunghy</strong></a><br/><a href="https://github.com/25mohit/tv-info/pull/7">PR #7</a></td>
-    <td align="center"><a href="https://github.com/sahilansari0002"><img src="https://avatars.githubusercontent.com/u/121565259?v=4&s=160" width="80" height="80" alt="sahilansari0002"/><br/><strong>@sahilansari0002</strong></a><br/><a href="https://github.com/25mohit/tv-info/pull/9">PR #9</a></td>
-  </tr>
-</table>
+[![GitHub contributors](https://contrib.rocks/image?repo=25mohit/tv-info)](https://github.com/25mohit/tv-info/graphs/contributors)
 
 Want to contribute? See [open issues](https://github.com/25mohit/tv-info/issues) and [CONTRIBUTING.md](CONTRIBUTING.md).
 
