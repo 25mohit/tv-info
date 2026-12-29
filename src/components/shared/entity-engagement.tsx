@@ -7,6 +7,7 @@ import { Heart, LoaderCircle } from "lucide-react";
 import { useAuthState } from "@/components/auth/auth-state-provider";
 import { Button } from "@/components/ui/button";
 import type { EntityType, EngagementSummary } from "@/lib/analytics";
+import { toggleLike } from "@/lib/entity-engagement";
 import { fetchPublicBackend } from "@/lib/public-backend-client";
 
 const EMPTY: EngagementSummary = { views: 0, likes: 0, liked: false };
@@ -54,19 +55,15 @@ export function EntityEngagement({
     }).catch(() => undefined);
   }, [authPending, entityId, entityType, isConfirmedAnonymous, pathname, publicId]);
 
-  async function toggleLike() {
-    setPending(true);
-    const response = await fetch("/api/engagement", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ entityType, entityId, publicId }),
+  function handleToggleLike() {
+    return toggleLike({
+      entityType,
+      entityId,
+      publicId,
+      onPendingChange: setPending,
+      onSummary: setSummary,
+      onUnauthorized: () => router.push(`/login?callbackUrl=${encodeURIComponent(pathname)}`),
     });
-    if (response.status === 401) {
-      router.push(`/login?callbackUrl=${encodeURIComponent(pathname)}`);
-    } else if (response.ok) {
-      setSummary(await response.json());
-    }
-    setPending(false);
   }
 
   return (
@@ -74,7 +71,7 @@ export function EntityEngagement({
       <Button
         type="button"
         variant={summary.liked ? "default" : "outline"}
-        onClick={() => void toggleLike()}
+        onClick={() => void handleToggleLike()}
         disabled={pending}
         aria-pressed={summary.liked}
       >
