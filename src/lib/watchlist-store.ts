@@ -16,6 +16,15 @@ export interface WatchlistEntry {
 type StorageLike = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 type FetchLike = typeof fetch;
 
+type Mutation = {
+  identity: string;
+  before: WatchlistEntry | undefined;
+  beforeIndex: number;
+  optimistic: WatchlistEntry | undefined;
+  previous?: Mutation;
+  result?: boolean;
+};
+
 export const GUEST_WATCHLIST_KEY = "tvinfo.watchlist.v1";
 export const accountWatchlistKey = (userId: string) =>
   `tvinfo.watchlist.account.v1.${encodeURIComponent(userId)}`;
@@ -65,6 +74,7 @@ export class WatchlistStore {
   private syncedActivation = -1;
   private activeSync: { activation: number; promise: Promise<boolean> } | null = null;
   private readonly cache = new Map<string, WatchlistEntry[]>();
+  private readonly mutations = new Map<string, Mutation>();
   private readonly listeners = new Set<() => void>();
 
   constructor(
@@ -215,8 +225,9 @@ export class WatchlistStore {
     const entry = normalizedEntry({ ...series, status, addedAt: Date.now() });
     if (!entry) return;
     const identity = watchlistIdentity(entry);
+    const mutation = userId ? this.beginMutation(key, identity, previous, entry) : undefined;
     this.writeKey(key, [...previous.filter((item) => watchlistIdentity(item) !== identity), entry]);
-    if (userId) void this.persistOrRollback(userId, key, previous, entry, "/api/watchlist", {
+    if (userId && mutation) void this.persistOrRollback(userId, key, mutation, "/api/watchlist", {
       method: "POST",
       body: JSON.stringify(entry),
     });
@@ -228,9 +239,10 @@ export class WatchlistStore {
     const previous = this.readKey(key);
     const identity = `${entityType}:${entityId}`;
     const next = previous.map((entry) => watchlistIdentity(entry) === identity ? { ...entry, status } : entry);
-    this.writeKey(key, next);
     const optimistic = next.find((entry) => watchlistIdentity(entry) === identity);
-    if (userId && optimistic) void this.persistOrRollback(userId, key, previous, optimistic, "/api/watchlist", {
+    const mutation = userId && optimistic ? this.beginMutation(key, identity, previous, optimistic) : undefined;
+    this.writeKey(key, next);
+    if (userId && mutation) void this.persistOrRollback(userId, key, mutation, "/api/watchlist", {
       method: "PATCH",
       body: JSON.stringify({ entityType, entityId, status }),
     });
@@ -241,39 +253,78 @@ export class WatchlistStore {
     const key = this.key(userId);
     const previous = this.readKey(key);
     const identity = `${entityType}:${entityId}`;
+    const mutation = userId ? this.beginMutation(key, identity, previous, undefined) : undefined;
     this.writeKey(key, previous.filter((entry) => watchlistIdentity(entry) !== identity));
-    if (userId) void this.persistRemovalOrRollback(userId, key, previous, entityId, entityType);
+    if (userId && mutation) void this.persistOrRollback(
+      userId, key, mutation,
+      `/api/watchlist?entityType=${entityType}&entityId=${encodeURIComponent(entityId)}`,
+      { method: "DELETE" },
+    );
+  }
+
+  private mutationKey(key: string, identity: string) {
+    return JSON.stringify([key, identity]);
+  }
+
+  private matchesOptimistic(current: WatchlistEntry | undefined, optimistic: WatchlistEntry | undefined) {
+    return current && optimistic ? sameEntry(current, optimistic) : current === optimistic;
+  }
+
+  private beginMutation(
+    key: string,
+    identity: string,
+    entries: WatchlistEntry[],
+    optimistic: WatchlistEntry | undefined,
+  ) {
+    const mutationKey = this.mutationKey(key, identity);
+    const beforeIndex = entries.findIndex((entry) => watchlistIdentity(entry) === identity);
+    const before = entries[beforeIndex];
+    const prior = this.mutations.get(mutationKey);
+    const mutation: Mutation = {
+      identity, before, beforeIndex, optimistic,
+      // A newer request for this identity supersedes earlier ones. Keep the
+      // chain until it settles so two failures can restore the last valid value.
+      previous: prior && this.matchesOptimistic(before, prior.optimistic) ? prior : undefined,
+    };
+    this.mutations.set(mutationKey, mutation);
+    return mutation;
   }
 
   private async persistOrRollback(
     userId: string,
     key: string,
-    previous: WatchlistEntry[],
-    optimistic: WatchlistEntry,
+    mutation: Mutation,
     path: string,
     init: RequestInit,
   ) {
     const response = await this.request(userId, path, init);
-    if (response?.ok) return;
-    const current = this.readKey(key);
-    const currentEntry = current.find((entry) => watchlistIdentity(entry) === watchlistIdentity(optimistic));
-    if (currentEntry && sameEntry(currentEntry, optimistic)) this.writeKey(key, previous);
-  }
+    mutation.result = response?.ok === true;
+    const mutationKey = this.mutationKey(key, mutation.identity);
+    if (this.mutations.get(mutationKey) !== mutation) return;
+    this.mutations.delete(mutationKey);
+    if (mutation.result) return;
 
-  private async persistRemovalOrRollback(
-    userId: string,
-    key: string,
-    previous: WatchlistEntry[],
-    entityId: string,
-    entityType: "series" | "movie",
-  ) {
-    const response = await this.request(
-      userId,
-      `/api/watchlist?entityType=${entityType}&entityId=${encodeURIComponent(entityId)}`,
-      { method: "DELETE" },
-    );
-    if (response?.ok) return;
     const current = this.readKey(key);
-    if (!current.some((entry) => watchlistIdentity(entry) === `${entityType}:${entityId}`)) this.writeKey(key, previous);
+    const index = current.findIndex((entry) => watchlistIdentity(entry) === mutation.identity);
+    if (!this.matchesOptimistic(current[index], mutation.optimistic)) return;
+
+    // Roll back only the affected identity, skipping earlier failed requests.
+    // A still-pending predecessor may need to roll back in turn.
+    let rollback = mutation;
+    while (rollback.previous?.result === false) rollback = rollback.previous;
+    if (rollback.previous && rollback.previous.result === undefined) {
+      this.mutations.set(mutationKey, rollback.previous);
+    }
+
+    const next = [...current];
+    if (index !== -1) {
+      if (rollback.before) next[index] = rollback.before;
+      else next.splice(index, 1);
+    } else if (rollback.before) {
+      next.splice(Math.min(rollback.beforeIndex, next.length), 0, rollback.before);
+    } else {
+      return;
+    }
+    this.writeKey(key, next);
   }
 }
