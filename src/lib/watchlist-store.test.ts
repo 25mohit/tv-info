@@ -154,3 +154,121 @@ test("series and movies with the same id remain separate watchlist entries", () 
 
   assert.deepEqual(store.getSnapshot().map(watchlistIdentity).sort(), ["movie:42", "series:42"]);
 });
+
+function deferredMutationApi(initial: Record<string, WatchlistEntry[]>) {
+  const pending: { method: string; userId: string; respond: (ok: boolean) => void }[] = [];
+  const fetcher: typeof fetch = async (_input, init) => {
+    const method = init?.method ?? "GET";
+    const userId = new Headers(init?.headers).get("x-watchlist-user-id") ?? "";
+    if (method === "GET") return Response.json({ entries: initial[userId] ?? [] });
+    return new Promise<Response>((resolve) => {
+      pending.push({
+        method,
+        userId,
+        respond: (ok) => resolve(Response.json({ ok }, { status: ok ? 200 : 503 })),
+      });
+    });
+  };
+  return { fetcher, pending };
+}
+
+const flushResponses = () => new Promise<void>((resolve) => setImmediate(resolve));
+
+function snapshotEntries(entries: WatchlistEntry[]) {
+  return entries.map((item) => [watchlistIdentity(item), item.status]);
+}
+
+function assertAccountSnapshot(store: WatchlistStore, storage: MemoryStorage, userId: string, expected: string[][]) {
+  assert.deepEqual(snapshotEntries(store.getSnapshot()), expected);
+  assert.deepEqual(snapshotEntries(JSON.parse(storage.getItem(accountWatchlistKey(userId)) ?? "[]")), expected);
+}
+
+for (const method of ["POST", "PATCH", "DELETE"] as const) {
+  for (const success of [false, true]) {
+    test(`${method} ${success ? "success" : "rollback"} preserves later unrelated successful writes`, async () => {
+      const storage = new MemoryStorage();
+      const api = deferredMutationApi({ accountA: [entry("a"), entry("d")] });
+      const store = new WatchlistStore(storage, api.fetcher);
+      await store.setActiveUser("accountA");
+
+      if (method === "POST") store.add({ seriesId: "c", slug: "c", title: "C" });
+      if (method === "PATCH") store.setStatus("a", "completed");
+      if (method === "DELETE") store.remove("a");
+      store.add({ seriesId: "b", slug: "b", title: "B" });
+      assert.deepEqual(api.pending.map((request) => request.method), [method, "POST"]);
+      api.pending[1].respond(true);
+      await flushResponses();
+      api.pending[0].respond(success);
+      await flushResponses();
+
+      const first = method === "DELETE" && success ? [] : [["series:a", method === "PATCH" && success ? "completed" : "planned"]];
+      const added = method === "POST" && success ? [["series:c", "planned"]] : [];
+      assertAccountSnapshot(store, storage, "accountA", [...first, ["series:d", "planned"], ...added, ["series:b", "planned"]]);
+    });
+  }
+}
+
+test("an older failed status update cannot undo the same status saved by a newer request", async () => {
+  const storage = new MemoryStorage();
+  const api = deferredMutationApi({ accountA: [entry("a")] });
+  const store = new WatchlistStore(storage, api.fetcher);
+  await store.setActiveUser("accountA");
+  store.setStatus("a", "completed");
+  store.setStatus("a", "completed");
+  api.pending[1].respond(true);
+  await flushResponses();
+  api.pending[0].respond(false);
+  await flushResponses();
+  assertAccountSnapshot(store, storage, "accountA", [["series:a", "completed"]]);
+});
+
+test("an old failed removal does not overwrite a later successful removal of the same entry", async () => {
+  const storage = new MemoryStorage();
+  const api = deferredMutationApi({ accountA: [entry("a")] });
+  const store = new WatchlistStore(storage, api.fetcher);
+  await store.setActiveUser("accountA");
+  store.remove("a");
+  store.add({ seriesId: "a", slug: "a", title: "A" });
+  store.remove("a");
+  api.pending[1].respond(true);
+  api.pending[2].respond(true);
+  await flushResponses();
+  api.pending[0].respond(false);
+  await flushResponses();
+  assertAccountSnapshot(store, storage, "accountA", []);
+});
+
+test("rollback is scoped to the original account and series/movie identity", async () => {
+  const storage = new MemoryStorage();
+  const api = deferredMutationApi({ accountA: [entry("42")], accountB: [entry("b")] });
+  const store = new WatchlistStore(storage, api.fetcher);
+  await store.setActiveUser("accountA");
+  store.setStatus("42", "completed");
+  store.add({ entityType: "movie", entityId: "42", slug: "movie-42", title: "Movie 42" });
+  api.pending[1].respond(true);
+  await flushResponses();
+  await store.setActiveUser("accountB");
+  api.pending[0].respond(false);
+  await flushResponses();
+
+  assertAccountSnapshot(store, storage, "accountB", [["series:b", "planned"]]);
+  assert.deepEqual(snapshotEntries(JSON.parse(storage.getItem(accountWatchlistKey("accountA")) ?? "[]")), [
+    ["series:42", "planned"], ["movie:42", "planned"],
+  ]);
+});
+
+for (const order of [[0, 1], [1, 0]]) {
+  test(`two failed writes to the same entry roll back in response order ${order.join(",")}`, async () => {
+    const storage = new MemoryStorage();
+    const api = deferredMutationApi({ accountA: [entry("a"), entry("b")] });
+    const store = new WatchlistStore(storage, api.fetcher);
+    await store.setActiveUser("accountA");
+    store.setStatus("a", "watching");
+    store.setStatus("a", "completed");
+    for (const index of order) {
+      api.pending[index].respond(false);
+      await flushResponses();
+    }
+    assertAccountSnapshot(store, storage, "accountA", [["series:a", "planned"], ["series:b", "planned"]]);
+  });
+}
