@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { EMPTY_SEARCH_RESULTS, SearchLifecycle, type SearchLifecycleState } from "./search-lifecycle";
+import { EMPTY_SEARCH_RESULTS, SearchLifecycle, uncommittedSearchQuery, type SearchLifecycleState } from "./search-lifecycle";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -193,4 +193,40 @@ test("catalog search reports network failure, ignores cancelled failures, and re
   successful.resolve(response(results("new")));
   await tick();
   assert.deepEqual(state, { loading: false, results: results("new") });
+});
+
+
+test("full-page previews exclude short, committed and navigation-pending queries", () => {
+  assert.equal(uncommittedSearchQuery(" a ", "", null), "");
+  assert.equal(uncommittedSearchQuery("  Delta  ", "Delta", null), "");
+  assert.equal(uncommittedSearchQuery("Delta", "Previous", "Delta"), "");
+  assert.equal(uncommittedSearchQuery("  New query  ", "Delta", "Delta"), "New query");
+});
+
+test("committing a pending full-page preview clears loading and ignores its late result", async () => {
+  const pending = deferred<Response>();
+  const next = deferred<Response>();
+  const requests = [pending, next];
+  let state: SearchLifecycleState = { loading: false, results: EMPTY_SEARCH_RESULTS };
+  const lifecycle = new SearchLifecycle({
+    debounceMs: 0,
+    fetcher: async () => requests.shift()!.promise,
+    onStateChange: (value) => { state = value; },
+  });
+
+  lifecycle.start(uncommittedSearchQuery("Delta", "Previous", null));
+  await tick();
+  assert.equal(state.loading, true);
+
+  lifecycle.start(uncommittedSearchQuery("Delta", "Previous", "Delta"));
+  assert.deepEqual(state, { loading: false, results: EMPTY_SEARCH_RESULTS });
+  pending.resolve(response(results("stale")));
+  await tick();
+  assert.deepEqual(state, { loading: false, results: EMPTY_SEARCH_RESULTS });
+
+  lifecycle.start(uncommittedSearchQuery("Echo", "Delta", null));
+  await tick();
+  next.resolve(response(results("fresh")));
+  await tick();
+  assert.deepEqual(state, { loading: false, results: results("fresh") });
 });

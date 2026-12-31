@@ -2,6 +2,12 @@ import type { SearchResults } from "@/lib/data/types";
 
 export const EMPTY_SEARCH_RESULTS: SearchResults = { series: [], people: [], movies: [] };
 
+/** A preview is only for input that has not been committed or queued for navigation. */
+export function uncommittedSearchQuery(value: string, committed: string, committing: string | null) {
+  const query = value.trim();
+  return query.length >= 2 && query !== committed.trim() && query !== committing ? query : "";
+}
+
 export type SearchLifecycleState = {
   loading: boolean;
   results: SearchResults;

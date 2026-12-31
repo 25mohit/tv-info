@@ -1,15 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Film, LoaderCircle, Search, Tv, User } from "lucide-react";
 
 import { Input } from "@/components/ui/input";
-import type { SearchResults } from "@/lib/data/types";
 import { movieUrl, personUrl, seriesUrl } from "@/lib/entity-url";
-
-const EMPTY: SearchResults = { series: [], people: [], movies: [] };
+import { EMPTY_SEARCH_RESULTS, SearchLifecycle, uncommittedSearchQuery, type SearchLifecycleState } from "@/lib/search-lifecycle";
 
 export function SearchForm() {
   const router = useRouter();
@@ -18,12 +16,18 @@ export function SearchForm() {
   const committedQuery = searchParams.get("q") ?? "";
   const [value, setValue] = useState(committedQuery);
   const [focused, setFocused] = useState(false);
-  const [results, setResults] = useState<SearchResults>(EMPTY);
-  const [loading, setLoading] = useState(false);
+  const [preview, setPreview] = useState<SearchLifecycleState>({
+    loading: false,
+    results: EMPTY_SEARCH_RESULTS,
+  });
+  const [committing, setCommitting] = useState<string | null>(null);
+  const search = useMemo(() => new SearchLifecycle({ onStateChange: setPreview }), []);
   const debounce = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   const commit = (q: string) => {
     const trimmed = q.trim();
+    search.cancel();
+    setCommitting(trimmed);
     router.replace(
       trimmed ? `${pathname}?q=${encodeURIComponent(trimmed)}` : pathname,
       { scroll: false },
@@ -32,35 +36,16 @@ export function SearchForm() {
 
   useEffect(() => () => clearTimeout(debounce.current), []);
 
+  // The server renders committed searches; the preview only belongs to uncommitted input.
+  const previewQuery = uncommittedSearchQuery(value, committedQuery, committing);
   useEffect(() => {
-    const query = value.trim();
-    if (query.length < 2) return;
-    // The committed query was already resolved by the SearchResults Server
-    // Component. Only fetch previews for uncommitted text the user is typing.
-    if (query === committedQuery.trim()) return;
-    const controller = new AbortController();
-    const timer = setTimeout(async () => {
-      setLoading(true);
-      try {
-        const response = await fetch(
-          `/api/search?q=${encodeURIComponent(query)}&external=1`,
-          { signal: controller.signal },
-        );
-        if (response.ok) setResults(await response.json());
-      } catch {
-        // Ignore aborted and temporary offline requests.
-      } finally {
-        if (!controller.signal.aborted) setLoading(false);
-      }
-    }, 450);
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [committedQuery, value]);
+    search.start(previewQuery);
+    return () => search.stop();
+  }, [previewQuery, search]);
 
-  const shown = value.trim().length >= 2 ? results : EMPTY;
-  const showPreview = focused && value.trim().length >= 2;
+  const shown = previewQuery ? preview.results : EMPTY_SEARCH_RESULTS;
+  const showPreview = focused && Boolean(previewQuery);
+  const { loading, error } = preview;
   const hasResults = shown.series.length > 0 || shown.people.length > 0 || shown.movies.length > 0;
 
   const go = (href: string) => {
@@ -91,9 +76,12 @@ export function SearchForm() {
         name="q"
         value={value}
         onChange={(e) => {
-          setValue(e.target.value);
+          const next = e.target.value;
+          if (uncommittedSearchQuery(next, committedQuery, null) !== previewQuery) search.cancel();
+          setCommitting(null);
+          setValue(next);
           clearTimeout(debounce.current);
-          debounce.current = setTimeout(() => commit(e.target.value), 700);
+          debounce.current = setTimeout(() => commit(next), 700);
         }}
         placeholder="Search series, movies and people…"
         aria-label="Search series, movies and people"
@@ -116,8 +104,8 @@ export function SearchForm() {
           ) : null}
 
           {!loading && !hasResults ? (
-            <p className="py-8 text-center text-sm text-muted-foreground">
-              No matching series or people.
+            <p className="py-8 text-center text-sm text-muted-foreground" role="status">
+              {error ? "Could not load previews. Try again or submit your search." : "No matching series, movies or people."}
             </p>
           ) : null}
 
