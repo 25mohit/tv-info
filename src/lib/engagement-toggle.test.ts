@@ -1,7 +1,32 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { requestToggleLike } from "./engagement-toggle";
+import { createEngagementUpdates, requestToggleLike } from "./engagement-toggle";
+
+const liked = { views: 1, likes: 1, liked: true };
+const unliked = { views: 1, likes: 0, liked: false };
+
+test("a late view or fallback cannot undo a successful Like or Unlike", () => {
+  for (const [older, newer] of [[unliked, liked], [liked, unliked]]) {
+    const applied: typeof liked[] = [];
+    const updates = createEngagementUpdates((summary) => applied.push(summary));
+    const applyView = updates.beginView();
+    updates.applyToggle(newer);
+    applyView(older);
+    assert.deepEqual(applied, [newer]);
+  }
+});
+
+test("a view can load before a toggle and a later view can refresh the summary", () => {
+  const applied: typeof liked[] = [];
+  const updates = createEngagementUpdates((summary) => applied.push(summary));
+  const applyView = updates.beginView();
+  applyView(unliked);
+  updates.applyToggle(liked);
+  const refresh = updates.beginView();
+  refresh(unliked);
+  assert.deepEqual(applied, [unliked, liked, unliked]);
+});
 
 function response({
   status = 200,
