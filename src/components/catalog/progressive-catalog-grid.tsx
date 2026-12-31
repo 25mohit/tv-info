@@ -14,11 +14,11 @@ import type {
   Movie,
   Person,
   PersonListItem,
-  SearchResults,
   Series,
 } from "@/lib/data/types";
 import { movieUrl, personUrl, seriesUrl } from "@/lib/entity-url";
 import { fetchPublicBackend } from "@/lib/public-backend-client";
+import { EMPTY_SEARCH_RESULTS, SearchLifecycle, type SearchLifecycleState } from "@/lib/search-lifecycle";
 
 export type CatalogKind = "series" | "movie" | "person";
 type CatalogItem = Series | Movie | PersonListItem;
@@ -71,42 +71,29 @@ function CatalogSearchPrompt({ kind }: { kind: CatalogKind }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [focused, setFocused] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [matches, setMatches] = useState<(Series | Movie | Person)[]>([]);
+  const [searchState, setSearchState] = useState<
+    SearchLifecycleState & { query: string; kind: CatalogKind }
+  >({ loading: false, results: EMPTY_SEARCH_RESULTS, query: "", kind });
 
   useEffect(() => {
-    const value = query.trim();
-    if (value.length < 2) return;
-    const controller = new AbortController();
-    const timer = setTimeout(async () => {
-      setLoading(true);
-      try {
-        const endpoint = kind === "person"
-          ? `/api/search/people?q=${encodeURIComponent(value)}&external=1`
-          : `/api/search?q=${encodeURIComponent(value)}&external=1`;
-        const response = await fetch(endpoint, {
-          signal: controller.signal,
-        });
-        if (!response.ok) return;
-        const results = (await response.json()) as SearchResults;
-        setMatches(
-          kind === "series"
-            ? results.series
-            : kind === "movie"
-              ? results.movies
-              : results.people,
-        );
-      } catch {
-        // Ignore aborted and temporary offline requests.
-      } finally {
-        if (!controller.signal.aborted) setLoading(false);
-      }
-    }, 180);
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
+    const lifecycle = new SearchLifecycle({
+      debounceMs: 180,
+      requestPath: (value) => kind === "person"
+        ? `/api/search/people?q=${encodeURIComponent(value)}&external=1`
+        : `/api/search?q=${encodeURIComponent(value)}&external=1`,
+      onStateChange: (state) => setSearchState({ ...state, query, kind }),
+    });
+    lifecycle.start(query.trim());
+    return () => lifecycle.stop();
   }, [kind, query]);
+
+  // Never render matches belonging to a previous query or catalog kind,
+  // even before the effect has started the next debounced lookup.
+  const current = searchState.query === query && searchState.kind === kind
+    ? searchState
+    : { loading: query.trim().length >= 2, results: EMPTY_SEARCH_RESULTS, error: undefined };
+  const { loading, error, results } = current;
+  const matches = kind === "series" ? results.series : kind === "movie" ? results.movies : results.people;
 
   const goToItem = (item: Series | Movie | Person) => {
     setFocused(false);
@@ -149,10 +136,12 @@ function CatalogSearchPrompt({ kind }: { kind: CatalogKind }) {
             onChange={(event) => {
               const value = event.target.value;
               setQuery(value);
-              if (value.trim().length < 2) {
-                setMatches([]);
-                setLoading(false);
-              }
+              setSearchState({
+                loading: value.trim().length >= 2,
+                results: EMPTY_SEARCH_RESULTS,
+                query: value,
+                kind,
+              });
             }}
             placeholder={labels[kind].placeholder}
             aria-label={labels[kind].placeholder}
@@ -168,7 +157,12 @@ function CatalogSearchPrompt({ kind }: { kind: CatalogKind }) {
                   Searching…
                 </div>
               ) : null}
-              {!loading && matches.length === 0 ? (
+              {error ? (
+                <p role="status" className="py-8 text-center text-sm text-muted-foreground">
+                  Search is temporarily unavailable. Edit your search to try again.
+                </p>
+              ) : null}
+              {!loading && !error && matches.length === 0 ? (
                 <p className="py-8 text-center text-sm text-muted-foreground">
                   No matching {labels[kind].plural} found.
                 </p>

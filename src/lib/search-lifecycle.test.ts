@@ -116,3 +116,81 @@ test("the latest query wins when mock responses arrive out of order", async () =
   assert.equal(state.loading, false);
   assert.equal(state.results.people[0]?.id, "latest");
 });
+
+test("catalog search clears prior results immediately and distinguishes HTTP/network errors from empty results", async () => {
+  const first = deferred<Response>();
+  const failed = deferred<Response>();
+  const empty = deferred<Response>();
+  const retry = deferred<Response>();
+  const requests = [first, failed, empty, retry];
+  const paths: string[] = [];
+  let state: SearchLifecycleState = { loading: false, results: EMPTY_SEARCH_RESULTS };
+  const lifecycle = new SearchLifecycle({
+    debounceMs: 0,
+    requestPath: (query) => `/api/search/people?q=${encodeURIComponent(query)}&external=1`,
+    fetcher: async (path) => {
+      paths.push(String(path));
+      return requests.shift()!.promise;
+    },
+    onStateChange: (next) => { state = next; },
+  });
+
+  lifecycle.start("first");
+  await tick();
+  first.resolve(response(results("first")));
+  await tick();
+  assert.deepEqual(state.results, results("first"));
+  assert.equal(paths[0], "/api/search/people?q=first&external=1");
+
+  lifecycle.start("failed query");
+  assert.deepEqual(state, { loading: true, results: EMPTY_SEARCH_RESULTS });
+  await tick();
+  failed.resolve(new Response(null, { status: 503 }));
+  await tick();
+  assert.deepEqual(state, { loading: false, results: EMPTY_SEARCH_RESULTS, error: true });
+
+  lifecycle.start("empty");
+  await tick();
+  empty.resolve(response(EMPTY_SEARCH_RESULTS));
+  await tick();
+  assert.deepEqual(state, { loading: false, results: EMPTY_SEARCH_RESULTS });
+
+  lifecycle.start("retry");
+  await tick();
+  retry.resolve(response(results("retried")));
+  await tick();
+  assert.deepEqual(state.results, results("retried"));
+  assert.equal(state.error, undefined);
+});
+
+test("catalog search reports network failure, ignores cancelled failures, and recovers", async () => {
+  let rejectFirst!: (reason: Error) => void;
+  const first = new Promise<Response>((_resolve, reject) => { rejectFirst = reject; });
+  const successful = deferred<Response>();
+  let calls = 0;
+  let state: SearchLifecycleState = { loading: false, results: EMPTY_SEARCH_RESULTS };
+  const lifecycle = new SearchLifecycle({
+    debounceMs: 0,
+    fetcher: async () => {
+      calls++;
+      if (calls === 1) return first;
+      if (calls === 2) throw new Error("offline");
+      return successful.promise;
+    },
+    onStateChange: (next) => { state = next; },
+  });
+  lifecycle.start("old");
+  await tick();
+  lifecycle.start("new");
+  await tick();
+  await tick();
+  assert.deepEqual(state, { loading: false, results: EMPTY_SEARCH_RESULTS, error: true });
+  lifecycle.start("new");
+  await tick();
+  rejectFirst(new Error("late rejection"));
+  await tick();
+  assert.deepEqual(state, { loading: true, results: EMPTY_SEARCH_RESULTS });
+  successful.resolve(response(results("new")));
+  await tick();
+  assert.deepEqual(state, { loading: false, results: results("new") });
+});
