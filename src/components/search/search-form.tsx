@@ -49,6 +49,8 @@ export function SearchForm() {
   const hasResults = shown.series.length > 0 || shown.people.length > 0 || shown.movies.length > 0;
 
   const go = (href: string) => {
+    // A slow route transition can leave the form mounted past the auto-submit deadline.
+    clearTimeout(debounce.current);
     setFocused(false);
     router.push(href);
   };
