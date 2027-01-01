@@ -246,7 +246,7 @@ export function ProgressiveCatalogGrid({
     hasMore: initialHasMore,
   });
 
-  const loadMore = useCallback(async (source: "manual" | "auto") => {
+  const loadMore = useCallback(async () => {
     const current = request.current;
     if (current.pending || !current.hasMore) return;
     current.pending = true;
@@ -276,7 +276,6 @@ export function ProgressiveCatalogGrid({
       });
       if (!batch.hasMore) {
         setFocusSearch(
-          source === "manual" &&
             loadMoreButton.current !== null &&
             document.activeElement === loadMoreButton.current,
         );
@@ -298,7 +297,7 @@ export function ProgressiveCatalogGrid({
     if (!target || error || !hasMore || typeof IntersectionObserver === "undefined") return;
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries[0]?.isIntersecting) void loadMore("auto");
+        if (entries[0]?.isIntersecting) void loadMore();
       },
       { rootMargin: "500px 0px" },
     );
@@ -339,7 +338,7 @@ export function ProgressiveCatalogGrid({
             variant="outline"
             aria-disabled={loading}
             className="aria-disabled:opacity-50"
-            onClick={() => void loadMore("manual")}
+            onClick={() => void loadMore()}
             ref={loadMoreButton}
           >
             {loading ? (

@@ -140,7 +140,9 @@ test("progressive catalog grid", async (t) => {
         );
         assert.deepEqual(titles(), ["first", "second"]);
         assert.equal(container.querySelector("button"), null);
-        const section = container.querySelector('section[aria-label="Search movies"]');
+        const section = container.querySelector(
+          'section[aria-label="Search movies"]',
+        );
         assert.ok(section);
         assert.equal(section.getAttribute("tabindex"), "-1");
         assert.ok(section.querySelector('input[type="search"]'));
@@ -228,6 +230,52 @@ test("progressive catalog grid", async (t) => {
         assert.deepEqual(titles(), ["first", "second", "third"]);
         assert.ok(container.querySelector('input[type="search"]'));
         assert.equal(dom.window.document.activeElement, otherControl);
+      } finally {
+        await act(async () => root.unmount());
+      }
+    },
+  );
+
+  await t.test(
+    "automatic final load preserves focus when Load more is focused",
+    async () => {
+      let intersect = () => {};
+      class MockObserver {
+        constructor(callback: IntersectionObserverCallback) {
+          intersect = () =>
+            callback(
+              [{ isIntersecting: true } as IntersectionObserverEntry],
+              this as unknown as IntersectionObserver,
+            );
+        }
+        observe() {}
+        disconnect() {}
+      }
+      Object.defineProperty(globalThis, "IntersectionObserver", {
+        value: MockObserver,
+        configurable: true,
+        writable: true,
+      });
+      const root = await mount();
+      try {
+        button().focus();
+        await act(async () => intersect());
+        assert.equal(calls.length, 1);
+        assert.equal(dom.window.document.activeElement, button());
+        await answer(
+          Response.json({
+            items: [movie("last")],
+            hasMore: false,
+          }),
+        );
+        const section = container.querySelector(
+          'section[aria-label="Search movies"]',
+        );
+        assert.ok(
+          dom.window.document.activeElement === section,
+          "Focus should move to the search section",
+        );
+        assert.equal(dom.window.document.activeElement, section);
       } finally {
         await act(async () => root.unmount());
       }
