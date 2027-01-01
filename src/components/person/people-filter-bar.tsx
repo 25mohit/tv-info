@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import Image from "next/image";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ChevronDown, Search, SlidersHorizontal, X } from "lucide-react";
@@ -15,9 +15,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import type { PeopleFilterOptions, Person } from "@/lib/data/types";
+import type { PeopleFilterOptions } from "@/lib/data/types";
 import { cn } from "@/lib/utils";
 import { personUrl } from "@/lib/entity-url";
+import { createPeoplePreviewLifecycle, toPeoplePreview, type PeoplePreviewState } from "@/lib/people-preview";
+import { EMPTY_SEARCH_RESULTS } from "@/lib/search-lifecycle";
 
 const ALL = "all";
 
@@ -38,9 +40,19 @@ export function PeopleFilterBar({
   const searchParams = useSearchParams();
   const [pending, startTransition] = useTransition();
   const [previewQuery, setPreviewQuery] = useState(searchParams.get("q") ?? "");
-  const [previewPeople, setPreviewPeople] = useState<Person[]>([]);
-  const [previewLoading, setPreviewLoading] = useState(false);
+  const [preview, setPreview] = useState<PeoplePreviewState>({
+    loading: false,
+    results: EMPTY_SEARCH_RESULTS,
+    people: [],
+  });
   const [searchFocused, setSearchFocused] = useState(false);
+  const lifecycle = useMemo(
+    () => createPeoplePreviewLifecycle((state) => setPreview(toPeoplePreview(state))),
+    [],
+  );
+  const previewPeople = preview.people;
+  const previewLoading = preview.loading;
+  const previewError = preview.error;
 
   const navigate = (next: URLSearchParams) => {
     next.delete("page");
@@ -71,30 +83,15 @@ export function PeopleFilterBar({
 
   useEffect(() => {
     const query = previewQuery.trim();
-    if (query.length < 2) return;
-    const controller = new AbortController();
-    const timer = setTimeout(async () => {
-      setPreviewLoading(true);
-      try {
-        const response = await fetch(
-          `/api/search/people?q=${encodeURIComponent(query)}&external=1`,
-          { signal: controller.signal },
-        );
-        if (response.ok) {
-          const results = (await response.json()) as { people: Person[] };
-          setPreviewPeople(results.people);
-        }
-      } catch {
-        // Ignore aborted and temporary offline requests.
-      } finally {
-        if (!controller.signal.aborted) setPreviewLoading(false);
-      }
-    }, 150);
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [previewQuery]);
+    // Only the latest typed name drives the preview; a shorter or blurred
+    // input clears stale matches immediately and stops the in-flight request.
+    if (query.length < 2 || !searchFocused) {
+      lifecycle.cancel();
+      return;
+    }
+    lifecycle.start(query);
+    return () => lifecycle.stop();
+  }, [previewQuery, searchFocused, lifecycle]);
 
   return (
     <section
@@ -154,8 +151,13 @@ export function PeopleFilterBar({
               ) : null}
 
               {!previewLoading && previewPeople.length === 0 ? (
-                <p className="py-8 text-center text-sm text-muted-foreground">
-                  No people match “{previewQuery.trim()}”.
+                <p
+                  className="py-8 text-center text-sm text-muted-foreground"
+                  role="status"
+                >
+                  {previewError
+                    ? "Could not load people previews. Edit the name to try again."
+                    : `No people match “${previewQuery.trim()}”.`}
                 </p>
               ) : null}
 
@@ -226,7 +228,8 @@ export function PeopleFilterBar({
               className="text-muted-foreground"
               onClick={() => {
                 setPreviewQuery("");
-                setPreviewPeople([]);
+                lifecycle.cancel();
+                setPreview({ loading: false, results: EMPTY_SEARCH_RESULTS, people: [] });
                 startTransition(() => router.push(pathname));
               }}
             >
