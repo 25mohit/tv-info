@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import Image from "next/image";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ChevronDown, Search, SlidersHorizontal, X } from "lucide-react";
@@ -15,9 +15,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import type { PeopleFilterOptions, Person } from "@/lib/data/types";
+import type { PeopleFilterOptions } from "@/lib/data/types";
 import { cn } from "@/lib/utils";
 import { personUrl } from "@/lib/entity-url";
+import { EMPTY_SEARCH_RESULTS, SearchLifecycle, type SearchLifecycleState } from "@/lib/search-lifecycle";
 
 const ALL = "all";
 
@@ -37,10 +38,24 @@ export function PeopleFilterBar({
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [pending, startTransition] = useTransition();
-  const [previewQuery, setPreviewQuery] = useState(searchParams.get("q") ?? "");
-  const [previewPeople, setPreviewPeople] = useState<Person[]>([]);
-  const [previewLoading, setPreviewLoading] = useState(false);
+  const submittedQuery = searchParams.get("q") ?? "";
+  const [previewQuery, setPreviewQuery] = useState(submittedQuery);
+  const [preview, setPreview] = useState<SearchLifecycleState>({
+    loading: false,
+    results: EMPTY_SEARCH_RESULTS,
+  });
+  const search = useMemo(() => new SearchLifecycle({
+    debounceMs: 150,
+    requestPath: (query) => `/api/search/people?q=${encodeURIComponent(query)}&external=1`,
+    onStateChange: setPreview,
+  }), []);
   const [searchFocused, setSearchFocused] = useState(false);
+  const { loading, error, results: { people: previewPeople } } = preview;
+
+  const updatePreview = (value: string) => {
+    setPreviewQuery(value);
+    search.start(value.trim());
+  };
 
   const navigate = (next: URLSearchParams) => {
     next.delete("page");
@@ -70,31 +85,10 @@ export function PeopleFilterBar({
   const showPreviews = searchFocused && previewQuery.trim().length >= 2;
 
   useEffect(() => {
-    const query = previewQuery.trim();
-    if (query.length < 2) return;
-    const controller = new AbortController();
-    const timer = setTimeout(async () => {
-      setPreviewLoading(true);
-      try {
-        const response = await fetch(
-          `/api/search/people?q=${encodeURIComponent(query)}&external=1`,
-          { signal: controller.signal },
-        );
-        if (response.ok) {
-          const results = (await response.json()) as { people: Person[] };
-          setPreviewPeople(results.people);
-        }
-      } catch {
-        // Ignore aborted and temporary offline requests.
-      } finally {
-        if (!controller.signal.aborted) setPreviewLoading(false);
-      }
-    }, 150);
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [previewQuery]);
+    setPreviewQuery(submittedQuery);
+    search.start(submittedQuery.trim());
+    return () => search.stop();
+  }, [search, submittedQuery]);
 
   return (
     <section
@@ -126,10 +120,10 @@ export function PeopleFilterBar({
               aria-hidden
             />
             <Input
-              key={searchParams.get("q") ?? ""}
+              key={submittedQuery}
               name="q"
-              defaultValue={searchParams.get("q") ?? ""}
-              onChange={(event) => setPreviewQuery(event.target.value)}
+              value={previewQuery}
+              onChange={(event) => updatePreview(event.target.value)}
               placeholder="Search people by name…"
               aria-label="Search people by name"
               aria-expanded={showPreviews}
@@ -146,14 +140,20 @@ export function PeopleFilterBar({
               id="people-search-previews"
               className="absolute top-full left-0 z-50 mt-2 w-full overflow-hidden rounded-xl border bg-popover p-2 text-popover-foreground shadow-xl"
             >
-              {previewLoading && previewPeople.length === 0 ? (
+              {loading ? (
                 <div className="flex items-center justify-center gap-2 py-8 text-sm text-muted-foreground">
                   <span className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
                   Searching people…
                 </div>
               ) : null}
 
-              {!previewLoading && previewPeople.length === 0 ? (
+              {error ? (
+                <p role="status" className="py-8 text-center text-sm text-muted-foreground">
+                  Search is temporarily unavailable. Edit your search to try again.
+                </p>
+              ) : null}
+
+              {!loading && !error && previewPeople.length === 0 ? (
                 <p className="py-8 text-center text-sm text-muted-foreground">
                   No people match “{previewQuery.trim()}”.
                 </p>
@@ -225,8 +225,7 @@ export function PeopleFilterBar({
               size="sm"
               className="text-muted-foreground"
               onClick={() => {
-                setPreviewQuery("");
-                setPreviewPeople([]);
+                updatePreview("");
                 startTransition(() => router.push(pathname));
               }}
             >
