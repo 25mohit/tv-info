@@ -1,4 +1,7 @@
+"use client";
+
 import Image from "next/image";
+import * as React from "react";
 
 import { cn } from "@/lib/utils";
 
@@ -47,28 +50,41 @@ export function PosterImage({
         className,
       )}
     >
-      {src ? (
-        <Image
-          src={src}
-          alt={alt}
-          fill
-          sizes={sizes}
-          priority={priority}
-          className="object-cover"
-        />
-      ) : (
-        <div
-          aria-hidden
-          className="flex h-full w-full items-center justify-center"
-          style={{
-            background: `linear-gradient(135deg, oklch(0.35 0.09 ${hueFrom(alt)}), oklch(0.2 0.06 ${(hueFrom(alt) + 60) % 360}))`,
-          }}
-        >
-          <span className="font-heading text-3xl font-bold text-white/70">
-            {initialsOf(alt)}
-          </span>
-        </div>
-      )}
+      <PosterArtwork key={src} src={src} alt={alt} sizes={sizes} priority={priority} />
+    </div>
+  );
+}
+
+function PosterArtwork({ src, alt, sizes, priority }: PosterImageProps) {
+  const [failed, setFailed] = React.useState(false);
+
+  if (src && !failed) {
+    return (
+      <Image
+        src={src}
+        alt={alt}
+        fill
+        sizes={sizes}
+        priority={priority}
+        className="object-cover"
+        onError={() => setFailed(true)}
+      />
+    );
+  }
+
+  return (
+    <div
+      role={failed && alt ? "img" : undefined}
+      aria-label={failed ? alt : undefined}
+      aria-hidden={!failed || !alt}
+      className="flex h-full w-full items-center justify-center"
+      style={{
+        background: `linear-gradient(135deg, oklch(0.35 0.09 ${hueFrom(alt)}), oklch(0.2 0.06 ${(hueFrom(alt) + 60) % 360}))`,
+      }}
+    >
+      <span className="font-heading text-3xl font-bold text-white/70">
+        {initialsOf(alt)}
+      </span>
     </div>
   );
 }
