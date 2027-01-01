@@ -67,13 +67,20 @@ function personSubtitle(item: PersonListItem) {
   return `${titles} · ${role}`;
 }
 
-function CatalogSearchPrompt({ kind }: { kind: CatalogKind }) {
+function CatalogSearchPrompt({ kind, focusOnMount }: { kind: CatalogKind; focusOnMount?: boolean; }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [focused, setFocused] = useState(false);
   const [searchState, setSearchState] = useState<
     SearchLifecycleState & { query: string; kind: CatalogKind }
   >({ loading: false, results: EMPTY_SEARCH_RESULTS, query: "", kind });
+  const sectionRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (focusOnMount && document.activeElement === document.body) {
+      sectionRef.current?.focus();
+    }
+  }, [focusOnMount]);
 
   useEffect(() => {
     const lifecycle = new SearchLifecycle({
@@ -106,7 +113,12 @@ function CatalogSearchPrompt({ kind }: { kind: CatalogKind }) {
   const Icon = kind === "series" ? Tv : kind === "movie" ? Film : UserRound;
 
   return (
-    <section className="rounded-xl bg-muted/35 px-4 py-8 sm:px-8" aria-label={`Search ${labels[kind].plural}`}>
+    <section
+      className="rounded-xl bg-muted/35 px-4 py-8 sm:px-8"
+      aria-label={`Search ${labels[kind].plural}`}
+      ref={sectionRef}
+      tabIndex={-1}
+    >
       <div className="mx-auto max-w-2xl text-center">
         <Icon className="mx-auto size-6 text-primary" aria-hidden />
         <h2 className="mt-3 font-heading text-xl font-semibold">
@@ -225,15 +237,25 @@ export function ProgressiveCatalogGrid({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
   const sentinel = useRef<HTMLDivElement>(null);
+  const loadMoreButton = useRef<HTMLButtonElement>(null);
+  const [focusSearch, setFocusSearch] = useState(false);
+
+  const request = useRef({
+    pending: false,
+    nextPage: FIRST_ADDITIONAL_PAGE,
+    hasMore: initialHasMore,
+  });
 
   const loadMore = useCallback(async () => {
-    if (loading || !hasMore) return;
+    const current = request.current;
+    if (current.pending || !current.hasMore) return;
+    current.pending = true;
     setLoading(true);
     setError(false);
     try {
       const search = new URLSearchParams({
         type: kind,
-        page: String(FIRST_ADDITIONAL_PAGE + loads),
+        page: String(current.nextPage),
         pageSize: String(BATCH_SIZE),
       });
       for (const [key, value] of Object.entries(params)) {
@@ -252,18 +274,27 @@ export function ProgressiveCatalogGrid({
           ...batch.items.filter((item) => !known.has(itemId(kind, item))),
         ];
       });
+      if (!batch.hasMore) {
+        setFocusSearch(
+            loadMoreButton.current !== null &&
+            document.activeElement === loadMoreButton.current,
+        );
+      }
+      current.hasMore = batch.hasMore;
+      current.nextPage += 1;
       setHasMore(batch.hasMore);
       setLoads((current) => current + 1);
     } catch {
       setError(true);
     } finally {
+      current.pending = false
       setLoading(false);
     }
-  }, [hasMore, kind, loading, loads, params]);
+  }, [kind, params]);
 
   useEffect(() => {
     const target = sentinel.current;
-    if (!target || error || !hasMore) return;
+    if (!target || error || !hasMore || typeof IntersectionObserver === "undefined") return;
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries[0]?.isIntersecting) void loadMore();
@@ -281,28 +312,49 @@ export function ProgressiveCatalogGrid({
       <div className="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
         {items.map((item) => {
           const id = itemId(kind, item);
-          if (kind === "series") return <SeriesCard key={id} series={item as Series} />;
-          if (kind === "movie") return <MovieCard key={id} movie={item as Movie} />;
+          if (kind === "series")
+            return <SeriesCard key={id} series={item as Series} />;
+          if (kind === "movie")
+            return <MovieCard key={id} movie={item as Movie} />;
           const person = item as PersonListItem;
-          return <PersonCard key={id} person={person.person} subtitle={personSubtitle(person)} />;
+          return (
+            <PersonCard
+              key={id}
+              person={person.person}
+              subtitle={personSubtitle(person)}
+            />
+          );
         })}
       </div>
 
       {!showSearch ? (
-        <div ref={sentinel} className="flex min-h-16 items-center justify-center" aria-live="polite">
-          {loading ? (
-            <span className="flex items-center gap-2 text-sm text-muted-foreground">
-              <LoaderCircle className="size-4 animate-spin" aria-hidden />
-              Loading more {labels[kind].plural}…
-            </span>
-          ) : error ? (
-            <Button variant="outline" onClick={() => void loadMore()}>
-              Try loading again
-            </Button>
-          ) : null}
+        <div
+          ref={sentinel}
+          className="flex min-h-16 items-center justify-center"
+          aria-live="polite"
+        >
+          <Button
+            type="button"
+            variant="outline"
+            aria-disabled={loading}
+            className="aria-disabled:opacity-50"
+            onClick={() => void loadMore()}
+            ref={loadMoreButton}
+          >
+            {loading ? (
+              <>
+                <LoaderCircle className="size-4 animate-spin" aria-hidden />
+                Loading more {labels[kind].plural}…
+              </>
+            ) : error ? (
+              "Try loading again"
+            ) : (
+              "Load more"
+            )}
+          </Button>
         </div>
       ) : (
-        <CatalogSearchPrompt kind={kind} />
+        <CatalogSearchPrompt kind={kind} focusOnMount={focusSearch} />
       )}
     </div>
   );
