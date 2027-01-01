@@ -7,11 +7,16 @@ import { Section } from "@/components/shared/section";
 import type { ScheduleEntry } from "@/lib/data/types";
 import { seriesUrl } from "@/lib/entity-url";
 
-function ScheduleCard({ entry, showDate }: { entry: ScheduleEntry; showDate?: boolean }) {
-  const date = new Date(entry.airstamp);
-  const when = new Intl.DateTimeFormat("en-IN", showDate
+export function formatScheduleTime(airstamp: string, showDate?: boolean): string | null {
+  const date = new Date(airstamp);
+  if (Number.isNaN(date.getTime())) return null;
+  return new Intl.DateTimeFormat("en-IN", showDate
     ? { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }
     : { hour: "numeric", minute: "2-digit" }).format(date);
+}
+
+function ScheduleCard({ entry, showDate }: { entry: ScheduleEntry; showDate?: boolean }) {
+  const when = formatScheduleTime(entry.airstamp, showDate);
   return (
     <Link
       href={seriesUrl({ slug: entry.seriesSlug, publicId: entry.seriesPublicId })}
@@ -31,9 +36,11 @@ function ScheduleCard({ entry, showDate }: { entry: ScheduleEntry; showDate?: bo
           {(entry.seasonNumber || entry.episodeNumber) && entry.episodeTitle ? " · " : ""}
           {entry.episodeTitle}
         </p>
-        <p className="flex items-center gap-1 text-xs font-medium text-primary">
-          <Clock3 className="size-3" aria-hidden /> {when}
-        </p>
+        {when ? (
+          <p className="flex items-center gap-1 text-xs font-medium text-primary">
+            <Clock3 className="size-3" aria-hidden /> {when}
+          </p>
+        ) : null}
       </div>
     </Link>
   );
