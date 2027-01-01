@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import React, { act } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { JSDOM } from "jsdom";
 import type { UpcomingReleaseItem } from "./data/types";
 
@@ -16,6 +17,29 @@ function release(entityType: UpcomingReleaseItem["entityType"]): UpcomingRelease
     score: 0,
   };
 }
+
+test("missing or invalid dates keep both upcoming releases visible", async () => {
+  const { UpcomingReleases } = await import("../components/home/upcoming-releases");
+  // Standalone tsx uses React.createElement for JSX.
+  const previous = Object.getOwnPropertyDescriptor(globalThis, "React");
+  Object.assign(globalThis, { React });
+  try {
+    for (const releaseDate of ["not-a-date", "2027-02-29", undefined]) {
+      const items = [
+        { ...release("series"), releaseDate },
+        { ...release("movie"), releaseDate: "2027-01-20" },
+      ];
+      const html = renderToStaticMarkup(React.createElement(UpcomingReleases, { items }));
+      const cards = JSDOM.fragment(html).querySelectorAll("a");
+      assert.equal(cards.length, 2);
+      assert.match(cards[0].textContent!, /Coming soon/);
+      assert.match(cards[1].textContent!, /Jan 20/);
+    }
+  } finally {
+    if (previous) Object.defineProperty(globalThis, "React", previous);
+    else Reflect.deleteProperty(globalThis, "React");
+  }
+});
 
 test("upcoming release filters expose the active selection and corresponding cards", async () => {
   const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost/" });
