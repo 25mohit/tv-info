@@ -69,7 +69,13 @@ function parseEntries(raw: string | null): WatchlistEntry[] {
 }
 
 function sameEntry(left: WatchlistEntry, right: WatchlistEntry) {
-  return JSON.stringify(left) === JSON.stringify(right);
+  // Storage hydration normalizes legacy series identifiers. Compare the same
+  // semantic entry regardless of its alias or object-property insertion order,
+  // while still detecting a different status or metadata from another tab.
+  const canonical = (entry: WatchlistEntry) => JSON.stringify(Object.fromEntries(
+    Object.entries(normalizedEntry(entry) ?? entry).sort(([a], [b]) => a.localeCompare(b)),
+  ));
+  return canonical(left) === canonical(right);
 }
 
 export class WatchlistStore {
@@ -187,6 +193,15 @@ export class WatchlistStore {
         predecessor = mutation;
       }
       if (predecessor) overlay.set(identity, value);
+      // Replay can restore a still-pending predecessor whose tracking was
+      // dropped by an earlier failed successor after a stale storage event.
+      // Keep the response guard aligned with the operation actually applied.
+      const mutationKey = this.mutationKey(key, identity);
+      if (predecessor && predecessor.result === undefined) {
+        this.mutations.set(mutationKey, predecessor);
+      } else {
+        this.mutations.delete(mutationKey);
+      }
     }
     const serverIds = new Set(serverEntries.map(watchlistIdentity));
     const entries = serverEntries.flatMap((entry) => {
