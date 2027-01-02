@@ -20,55 +20,63 @@ import {
 export function MobileNav() {
   const [open, setOpen] = useState(false);
   const auth = useAuthState();
-  const { signingOut, handleSignOut } = useAccountSignOut();
+  const { signingOut, signOutError, handleSignOut } = useAccountSignOut();
 
   return (
-    <Sheet open={open} onOpenChange={setOpen}>
-      <SheetTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="md:hidden"
-          aria-label="Open menu"
-        >
-          <Menu className="size-5" />
-        </Button>
-      </SheetTrigger>
-      <SheetContent side="right" className="w-72">
-        <SheetHeader>
-          <SheetTitle className="flex items-center gap-2 font-heading">
-            <Tv className="size-5 text-primary" aria-hidden />
-            tv<span className="text-primary">info</span>
-          </SheetTitle>
-        </SheetHeader>
-        <nav aria-label="Mobile" className="flex flex-col gap-1 px-4">
-          {NAV_LINKS.map((link) => (
+    <div className="relative md:hidden">
+      <Sheet open={open} onOpenChange={setOpen}>
+        <SheetTrigger asChild>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="md:hidden"
+            aria-label="Open menu"
+          >
+            <Menu className="size-5" />
+          </Button>
+        </SheetTrigger>
+        <SheetContent side="right" className="w-72">
+          <SheetHeader>
+            <SheetTitle className="flex items-center gap-2 font-heading">
+              <Tv className="size-5 text-primary" aria-hidden />
+              tv<span className="text-primary">info</span>
+            </SheetTitle>
+          </SheetHeader>
+          <nav aria-label="Mobile" className="flex flex-col gap-1 px-4">
+            {NAV_LINKS.map((link) => (
+              <Button
+                key={link.href}
+                variant="ghost"
+                className="justify-start text-base"
+                asChild
+                onClick={() => setOpen(false)}
+              >
+                <Link href={link.href}>{link.label}</Link>
+              </Button>
+            ))}
             <Button
-              key={link.href}
               variant="ghost"
               className="justify-start text-base"
               asChild
               onClick={() => setOpen(false)}
             >
-              <Link href={link.href}>{link.label}</Link>
+              <Link href="/watchlist">Watchlist</Link>
             </Button>
-          ))}
-          <Button
-            variant="ghost"
-            className="justify-start text-base"
-            asChild
-            onClick={() => setOpen(false)}
-          >
-            <Link href="/watchlist">Watchlist</Link>
-          </Button>
-          <MobileAccountActions
-            auth={auth}
-            signingOut={signingOut}
-            onNavigate={() => setOpen(false)}
-            onSignOut={() => void handleSignOut()}
-          />
-        </nav>
-      </SheetContent>
-    </Sheet>
+            <MobileAccountActions
+              auth={auth}
+              signingOut={signingOut}
+              signOutError={signOutError}
+              onNavigate={() => setOpen(false)}
+              onSignOut={() => void handleSignOut()}
+            />
+          </nav>
+        </SheetContent>
+      </Sheet>
+      {!open && signOutError && auth.status === "authenticated" ? (
+        <p role="alert" className="absolute right-0 top-full z-50 mt-2 w-64 rounded-lg border border-destructive/30 bg-popover p-3 text-sm text-destructive shadow-md">
+          {signOutError}
+        </p>
+      ) : null}
+    </div>
   );
 }
