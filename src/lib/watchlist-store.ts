@@ -166,38 +166,27 @@ export class WatchlistStore {
     if (this.syncViews.get(key) !== view) return;
     const overlay = new Map<string, WatchlistEntry | undefined>();
     for (const [identity, history] of view) {
-      const active = history.filter((mutation) => mutation.result !== false);
-      if (!active.length) continue;
-      // A predecessor settled before this read is superseded by its server
-      // baseline. Keep any pending/failed predecessor within this read window.
-      if (history[0].previous && !history.includes(history[0].previous)) {
-        history[0].previous = undefined;
-      }
       const serverIndex = serverEntries.findIndex((entry) => watchlistIdentity(entry) === identity);
-      const fromServer = serverEntries[serverIndex];
-      // Use the latest non-failed journal operation, not the cache: a storage
-      // event from another tab can replace the optimistic entry or removal.
-      const latest = active[active.length - 1];
-      // Status edits and removals do not change server-owned metadata. Refresh
-      // rollback snapshots even for an entry currently hidden by a removal.
-      const serverMetadata = !!fromServer && active.every((mutation) => mutation.kind !== "add");
-      // A failed pending operation rolls back to the received server snapshot,
-      // unless a previous successful local operation already sets its baseline.
-      let hasSuccess = false;
+      let value: WatchlistEntry | undefined = serverEntries[serverIndex];
+      let predecessor: Mutation | undefined;
+      // Replay in request order from this GET's authoritative baseline. Cache
+      // snapshots captured between operations can come from a stale other tab.
+      // A status edit changes only status, an add supplies its own entry, and
+      // a removal is a tombstone. Failed operations do not advance the value.
       for (const mutation of history) {
-        if (!mutation.previous && !hasSuccess && mutation.result !== true) {
-          mutation.before = fromServer;
-          mutation.beforeIndex = serverIndex < 0 ? serverEntries.length : serverIndex;
-        } else if (serverMetadata && mutation.before) {
-          mutation.before = { ...fromServer, status: mutation.before.status };
-          mutation.beforeIndex = serverIndex;
+        mutation.before = value;
+        mutation.beforeIndex = serverIndex < 0 ? serverEntries.length : serverIndex;
+        // Rebuild links even when a storage event broke the original chain.
+        // The first entry in this read window has no earlier local predecessor.
+        mutation.previous = predecessor;
+        if (mutation.kind === "status" && value && mutation.optimistic) {
+          mutation.optimistic = { ...value, status: mutation.optimistic.status };
         }
-        if (serverMetadata && mutation.optimistic) {
-          mutation.optimistic = { ...fromServer, status: mutation.optimistic.status };
-        }
-        if (mutation.result === true) hasSuccess = true;
+        if (mutation.result === false) continue;
+        value = mutation.optimistic;
+        predecessor = mutation;
       }
-      overlay.set(identity, latest.optimistic);
+      if (predecessor) overlay.set(identity, value);
     }
     const serverIds = new Set(serverEntries.map(watchlistIdentity));
     const entries = serverEntries.flatMap((entry) => {
@@ -372,16 +361,20 @@ export class WatchlistStore {
   ) {
     const mutationKey = this.mutationKey(key, identity);
     const beforeIndex = entries.findIndex((entry) => watchlistIdentity(entry) === identity);
-    const before = entries[beforeIndex];
+    const view = this.syncViews.get(key);
     const prior = this.mutations.get(mutationKey);
+    const journalPredecessor = view?.get(identity)?.slice().reverse().find((item) => item.result !== false);
+    const cachedBefore = entries[beforeIndex];
     const mutation: Mutation = {
-      key, kind, identity, before, beforeIndex, optimistic,
-      // A newer request for this identity supersedes earlier ones. Keep the
-      // chain until it settles so two failures can restore the last valid value.
-      previous: prior && this.matchesOptimistic(before, prior.optimistic) ? prior : undefined,
+      key, kind, identity, beforeIndex, optimistic,
+      // A pending sync keeps earlier successful operations in its journal.
+      // A stale storage event must not replace their rollback value before
+      // the GET arrives, including an intentional removal tombstone.
+      before: journalPredecessor ? journalPredecessor.optimistic : cachedBefore,
+      // Outside sync keep the existing optimistic-match protection.
+      previous: journalPredecessor ?? (prior && this.matchesOptimistic(cachedBefore, prior.optimistic) ? prior : undefined),
     };
     this.mutations.set(mutationKey, mutation);
-    const view = this.syncViews.get(key);
     if (view) {
       const journal = view.get(identity) ?? [];
       journal.push(mutation);

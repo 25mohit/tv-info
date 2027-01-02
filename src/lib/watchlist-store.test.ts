@@ -648,3 +648,137 @@ test("a stale storage event cannot reinsert a locally removed guest entry during
   await syncing;
   assertAccountSnapshot(store, storage, "accountA", [["series:b", "planned"], ["series:remote", "planned"], ["series:guest", "planned"]]);
 });
+
+for (const failureBeforeRead of [false, true]) {
+  test(`a successor PATCH rejects stale cross-tab rollback state when failure is ${failureBeforeRead ? "before" : "after"} the GET`, async () => {
+    const storage = new MemoryStorage();
+    const key = accountWatchlistKey("accountA");
+    storage.setItem(key, JSON.stringify([entry("a"), entry("b")]));
+    const api = lateSyncApi();
+    const store = new WatchlistStore(storage, api.fetcher);
+    const syncing = store.setActiveUser("accountA");
+    store.setStatus("a", "completed");
+    api.writes[0].respond(true);
+    await flushResponses();
+    storage.setItem(key, JSON.stringify([entry("a"), entry("b"), entry("remote")]));
+    store.handleStorageChange(key);
+    store.setStatus("a", "watching");
+    if (failureBeforeRead) {
+      api.writes[1].respond(false);
+      await flushResponses();
+      assertAccountSnapshot(store, storage, "accountA", [["series:a", "completed"], ["series:b", "planned"], ["series:remote", "planned"]]);
+    }
+    const serverA = { ...entry("a", "completed"), title: "Fresh title", publicId: "public-a" };
+    api.reads[0].respond([serverA, entry("b", "watching"), entry("remote")]);
+    await syncing;
+    if (!failureBeforeRead) {
+      assertAccountSnapshot(store, storage, "accountA", [["series:a", "watching"], ["series:b", "watching"], ["series:remote", "planned"]]);
+      api.writes[1].respond(false);
+      await flushResponses();
+    }
+    assertAccountSnapshot(store, storage, "accountA", [["series:a", "completed"], ["series:b", "watching"], ["series:remote", "planned"]]);
+    assert.deepEqual(store.getSnapshot()[0], serverA);
+    assert.deepEqual(JSON.parse(storage.getItem(key) ?? "[]")[0], serverA);
+  });
+}
+
+test("a failed removal after a successful add restores the added entry, not stale storage or server metadata", async () => {
+  const storage = new MemoryStorage();
+  const key = accountWatchlistKey("accountA");
+  storage.setItem(key, JSON.stringify([entry("a")]));
+  const api = lateSyncApi();
+  const store = new WatchlistStore(storage, api.fetcher);
+  const syncing = store.setActiveUser("accountA");
+  store.add({ seriesId: "a", slug: "new-local-slug", title: "New local title", publicId: "local-public" }, "completed");
+  const added = store.getSnapshot()[0];
+  api.writes[0].respond(true);
+  await flushResponses();
+  storage.setItem(key, JSON.stringify([entry("a"), entry("remote")]));
+  store.handleStorageChange(key);
+  store.remove("a");
+  api.reads[0].respond([{ ...entry("a"), title: "Old server title" }, entry("remote")]);
+  await syncing;
+  assertAccountSnapshot(store, storage, "accountA", [["series:remote", "planned"]]);
+  api.writes[1].respond(false);
+  await flushResponses();
+  assert.deepEqual(store.getSnapshot().find((item) => item.seriesId === "a"), added);
+  assert.deepEqual(JSON.parse(storage.getItem(key) ?? "[]").find((item: WatchlistEntry) => item.seriesId === "a"), added);
+});
+
+test("a failed addition after a successful removal restores the removal tombstone despite stale storage", async () => {
+  const storage = new MemoryStorage();
+  const key = accountWatchlistKey("accountA");
+  storage.setItem(key, JSON.stringify([entry("a"), entry("b")]));
+  const api = lateSyncApi();
+  const store = new WatchlistStore(storage, api.fetcher);
+  const syncing = store.setActiveUser("accountA");
+  store.remove("a");
+  api.writes[0].respond(true);
+  await flushResponses();
+  storage.setItem(key, JSON.stringify([entry("a"), entry("b"), entry("remote")]));
+  store.handleStorageChange(key);
+  store.add({ seriesId: "a", slug: "readd", title: "Re-add" });
+  api.reads[0].respond([entry("b"), entry("remote")]);
+  await syncing;
+  assertAccountSnapshot(store, storage, "accountA", [["series:b", "planned"], ["series:remote", "planned"], ["series:a", "planned"]]);
+  api.writes[1].respond(false);
+  await flushResponses();
+  assertAccountSnapshot(store, storage, "accountA", [["series:b", "planned"], ["series:remote", "planned"]]);
+});
+
+test("a failed status edit before the GET cannot revive an earlier successful removal", async () => {
+  const storage = new MemoryStorage();
+  const key = accountWatchlistKey("accountA");
+  storage.setItem(key, JSON.stringify([entry("a"), entry("b")]));
+  const api = lateSyncApi();
+  const store = new WatchlistStore(storage, api.fetcher);
+  const syncing = store.setActiveUser("accountA");
+  store.remove("a");
+  api.writes[0].respond(true);
+  await flushResponses();
+  storage.setItem(key, JSON.stringify([entry("a"), entry("b"), entry("remote")]));
+  store.handleStorageChange(key);
+  store.setStatus("a", "watching");
+  api.writes[1].respond(false);
+  await flushResponses();
+  assertAccountSnapshot(store, storage, "accountA", [["series:b", "planned"], ["series:remote", "planned"]]);
+  api.reads[0].respond([entry("b"), entry("remote")]);
+  await syncing;
+  assertAccountSnapshot(store, storage, "accountA", [["series:b", "planned"], ["series:remote", "planned"]]);
+});
+
+for (const secondSuccess of [false, true]) {
+  for (const thirdSuccess of [false, true]) {
+    for (const order of [[1, 2], [2, 1]]) {
+      test(`journal rollback after stale storage preserves ordered local results (${secondSuccess},${thirdSuccess}; ${order.join(",")})`, async () => {
+        const storage = new MemoryStorage();
+        const key = accountWatchlistKey("accountA");
+        storage.setItem(key, JSON.stringify([entry("a"), entry("b")]));
+        const api = lateSyncApi();
+        const store = new WatchlistStore(storage, api.fetcher);
+        const syncing = store.setActiveUser("accountA");
+        store.setStatus("a", "completed");
+        api.writes[0].respond(true);
+        await flushResponses();
+        storage.setItem(key, JSON.stringify([entry("a"), entry("b"), entry("remote")]));
+        store.handleStorageChange(key);
+        store.setStatus("a", "watching");
+        storage.setItem(key, JSON.stringify([entry("a"), entry("b"), entry("remote")]));
+        store.handleStorageChange(key);
+        store.setStatus("a", "planned");
+        const serverA = { ...entry("a"), publicId: "canonical-id", title: "Fresh title" };
+        api.reads[0].respond([serverA, entry("b", "watching"), entry("remote")]);
+        await syncing;
+        assertAccountSnapshot(store, storage, "accountA", [["series:a", "planned"], ["series:b", "watching"], ["series:remote", "planned"]]);
+        for (const i of order) {
+          api.writes[i].respond(i === 1 ? secondSuccess : thirdSuccess);
+          await flushResponses();
+        }
+        const finalStatus = thirdSuccess ? "planned" : secondSuccess ? "watching" : "completed";
+        assertAccountSnapshot(store, storage, "accountA", [["series:a", finalStatus], ["series:b", "watching"], ["series:remote", "planned"]]);
+        assert.deepEqual(store.getSnapshot()[0], { ...serverA, status: finalStatus });
+        assert.deepEqual(JSON.parse(storage.getItem(key) ?? "[]")[0], { ...serverA, status: finalStatus });
+      });
+    }
+  }
+}
