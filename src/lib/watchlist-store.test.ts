@@ -782,3 +782,157 @@ for (const secondSuccess of [false, true]) {
     }
   }
 }
+
+for (const firstSuccess of [false, true]) {
+  test(`a GET re-registers a pending predecessor after its successor fails against invalidated storage (${firstSuccess ? "success" : "failure"})`, async () => {
+    const storage = new MemoryStorage();
+    const key = accountWatchlistKey("accountA");
+    storage.setItem(key, JSON.stringify([entry("a"), entry("b")]));
+    const api = lateSyncApi();
+    const store = new WatchlistStore(storage, api.fetcher);
+    const syncing = store.setActiveUser("accountA");
+    store.setStatus("a", "watching");
+    store.setStatus("a", "completed");
+    storage.setItem(key, JSON.stringify([entry("a"), entry("b"), entry("remote")]));
+    store.handleStorageChange(key);
+    api.writes[1].respond(false);
+    await flushResponses();
+    api.reads[0].respond([entry("a"), entry("b", "watching"), entry("remote")]);
+    await syncing;
+    assertAccountSnapshot(store, storage, "accountA", [["series:a", "watching"], ["series:b", "watching"], ["series:remote", "planned"]]);
+    api.writes[0].respond(firstSuccess);
+    await flushResponses();
+    assertAccountSnapshot(store, storage, "accountA", [["series:a", firstSuccess ? "watching" : "planned"], ["series:b", "watching"], ["series:remote", "planned"]]);
+  });
+}
+
+for (const firstOperation of ["add", "remove"] as const) {
+  test(`a replayed pending ${firstOperation} can still roll back after a stale-cache successor fails`, async () => {
+    const storage = new MemoryStorage();
+    const key = accountWatchlistKey("accountA");
+    const initial = firstOperation === "add" ? [entry("b")] : [entry("a"), entry("b")];
+    storage.setItem(key, JSON.stringify(initial));
+    const api = lateSyncApi();
+    const store = new WatchlistStore(storage, api.fetcher);
+    const syncing = store.setActiveUser("accountA");
+    if (firstOperation === "add") {
+      store.add({ seriesId: "a", slug: "new-a", title: "New A" });
+      store.setStatus("a", "completed");
+    } else {
+      store.remove("a");
+      store.add({ seriesId: "a", slug: "new-a", title: "New A" });
+    }
+    storage.setItem(key, JSON.stringify([...initial, entry("remote")]));
+    store.handleStorageChange(key);
+    api.writes[1].respond(false);
+    await flushResponses();
+    api.reads[0].respond([...initial, entry("remote")]);
+    await syncing;
+    const interim = firstOperation === "add" ? [["series:b", "planned"], ["series:remote", "planned"], ["series:a", "planned"]] : [["series:b", "planned"], ["series:remote", "planned"]];
+    assertAccountSnapshot(store, storage, "accountA", interim);
+    api.writes[0].respond(false);
+    await flushResponses();
+    const final = firstOperation === "add" ? [["series:b", "planned"], ["series:remote", "planned"]] : [["series:a", "planned"], ["series:b", "planned"], ["series:remote", "planned"]];
+    assertAccountSnapshot(store, storage, "accountA", final);
+  });
+}
+
+test("a later successful PATCH supersedes an earlier pending PATCH when a GET replays the journal", async () => {
+  const storage = new MemoryStorage();
+  const key = accountWatchlistKey("accountA");
+  storage.setItem(key, JSON.stringify([entry("a")]));
+  const api = lateSyncApi();
+  const store = new WatchlistStore(storage, api.fetcher);
+  const syncing = store.setActiveUser("accountA");
+  store.setStatus("a", "watching");
+  store.setStatus("a", "completed");
+  api.writes[1].respond(true);
+  await flushResponses();
+  storage.setItem(key, JSON.stringify([entry("a"), entry("remote")]));
+  store.handleStorageChange(key);
+  api.reads[0].respond([entry("a"), entry("remote")]);
+  await syncing;
+  api.writes[0].respond(false);
+  await flushResponses();
+  assertAccountSnapshot(store, storage, "accountA", [["series:a", "completed"], ["series:remote", "planned"]]);
+});
+
+test("a guest confirmation GET still tracks a pending predecessor restored by the provisional replay", async () => {
+  const storage = new MemoryStorage();
+  const key = accountWatchlistKey("accountA");
+  storage.setItem(key, JSON.stringify([entry("a")]));
+  storage.setItem(GUEST_WATCHLIST_KEY, JSON.stringify([entry("guest")]));
+  const api = lateSyncApi();
+  const store = new WatchlistStore(storage, api.fetcher);
+  const syncing = store.setActiveUser("accountA");
+  store.setStatus("a", "watching");
+  store.setStatus("a", "completed");
+  storage.setItem(key, JSON.stringify([entry("a"), entry("remote")]));
+  store.handleStorageChange(key);
+  api.writes[1].respond(false);
+  await flushResponses();
+  api.reads[0].respond([entry("a"), entry("remote")]);
+  await flushResponses();
+  assert.equal(api.writes[2].path, "/api/watchlist?merge=guest");
+  api.writes[2].respond(true);
+  await flushResponses();
+  assertAccountSnapshot(store, storage, "accountA", [["series:a", "watching"], ["series:remote", "planned"], ["series:guest", "planned"]]);
+  api.reads[1].respond([entry("a"), entry("remote"), entry("guest")]);
+  await syncing;
+  assertAccountSnapshot(store, storage, "accountA", [["series:a", "watching"], ["series:remote", "planned"], ["series:guest", "planned"]]);
+  api.writes[0].respond(false);
+  await flushResponses();
+  assertAccountSnapshot(store, storage, "accountA", [["series:a", "planned"], ["series:remote", "planned"], ["series:guest", "planned"]]);
+});
+
+for (const format of ["canonical-series", "legacy-series", "movie", "reordered-fields"] as const) {
+  test(`a failed PATCH can roll back through an unrelated storage event (${format})`, async () => {
+    const storage = new MemoryStorage();
+    const key = accountWatchlistKey("accountA");
+    const type = format === "movie" ? "movie" : "series";
+    const serverA: WatchlistEntry = format === "legacy-series" ?
+      { ...entry("a"), title: "Server title", publicId: "public-a" } :
+      { entityType: type, entityId: "a", slug: "a", title: "Server title", publicId: "public-a", status: "planned", addedAt: 1 };
+    storage.setItem(key, JSON.stringify([serverA]));
+    const api = lateSyncApi();
+    const store = new WatchlistStore(storage, api.fetcher);
+    const syncing = store.setActiveUser("accountA");
+    store.setStatus("a", "watching", type);
+    api.reads[0].respond([serverA]);
+    await syncing;
+    const optimistic = JSON.parse(storage.getItem(key) ?? "[]")[0] as WatchlistEntry;
+    const copied = format === "reordered-fields" ?
+      Object.fromEntries(Object.entries(optimistic).reverse()) : optimistic;
+    storage.setItem(key, JSON.stringify([copied, entry("remote")]));
+    store.handleStorageChange(key);
+    api.writes[0].respond(false);
+    await flushResponses();
+    assertAccountSnapshot(store, storage, "accountA", [[`${type}:a`, "planned"], ["series:remote", "planned"]]);
+    assert.equal(store.getSnapshot()[0].publicId, "public-a");
+    assert.equal(store.getSnapshot()[0].title, "Server title");
+  });
+}
+
+for (const changedField of ["status", "title", "publicId"] as const) {
+  test(`canonical rollback comparison still protects a real cross-tab same-item ${changedField} change`, async () => {
+    const storage = new MemoryStorage();
+    const key = accountWatchlistKey("accountA");
+    const serverA: WatchlistEntry = { entityType: "series", entityId: "a", slug: "a", title: "Server title", publicId: "public-a", status: "planned", addedAt: 1 };
+    storage.setItem(key, JSON.stringify([serverA]));
+    const api = lateSyncApi();
+    const store = new WatchlistStore(storage, api.fetcher);
+    const syncing = store.setActiveUser("accountA");
+    store.setStatus("a", "watching");
+    api.reads[0].respond([serverA]);
+    await syncing;
+    const optimistic = JSON.parse(storage.getItem(key) ?? "[]")[0] as WatchlistEntry;
+    const changed = { ...optimistic, [changedField]: changedField === "status" ? "completed" : "New remote value" };
+    storage.setItem(key, JSON.stringify([changed, entry("remote")]));
+    store.handleStorageChange(key);
+    api.writes[0].respond(false);
+    await flushResponses();
+    assert.equal(store.getSnapshot()[0][changedField], changed[changedField]);
+    assert.equal(JSON.parse(storage.getItem(key) ?? "[]")[0][changedField], changed[changedField]);
+    assert.equal(store.getSnapshot()[1].seriesId, "remote");
+  });
+}
