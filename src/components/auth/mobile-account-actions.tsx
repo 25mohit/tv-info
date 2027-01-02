@@ -13,11 +13,12 @@ type MobileAccountState = {
 type MobileAccountActionsProps = {
   auth: MobileAccountState;
   signingOut: boolean;
+  signOutError?: string | null;
   onNavigate: () => void;
   onSignOut: () => void;
 };
 
-export function MobileAccountActions({ auth, signingOut, onNavigate, onSignOut }: MobileAccountActionsProps) {
+export function MobileAccountActions({ auth, signingOut, signOutError, onNavigate, onSignOut }: MobileAccountActionsProps) {
   if (auth.status === "anonymous") {
     return (
       <Button className="mt-4" asChild onClick={onNavigate}>
@@ -42,6 +43,11 @@ export function MobileAccountActions({ auth, signingOut, onNavigate, onSignOut }
         {signingOut ? <LoaderCircle className="size-4 animate-spin" aria-hidden /> : <LogOut className="size-4" aria-hidden />}
         {signingOut ? "Signing out…" : "Sign out"}
       </Button>
+      {signOutError ? (
+        <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
+          {signOutError}
+        </p>
+      ) : null}
     </>
   );
 }

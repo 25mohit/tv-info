@@ -7,6 +7,7 @@ import { Heart, LoaderCircle } from "lucide-react";
 import { useAuthState } from "@/components/auth/auth-state-provider";
 import { Button } from "@/components/ui/button";
 import type { EntityType, EngagementSummary } from "@/lib/analytics";
+import { createEngagementUpdates, requestToggleLike } from "@/lib/engagement-toggle";
 import { fetchPublicBackend } from "@/lib/public-backend-client";
 
 const EMPTY: EngagementSummary = { views: 0, likes: 0, liked: false };
@@ -24,10 +25,12 @@ export function EntityEngagement({
   const router = useRouter();
   const { isConfirmedAnonymous, isPending: authPending } = useAuthState();
   const [summary, setSummary] = useState(EMPTY);
+  const [updates] = useState(() => createEngagementUpdates(setSummary));
   const [pending, setPending] = useState(false);
 
   useEffect(() => {
     if (authPending) return;
+    const applyView = updates.beginView();
     let viewerId = localStorage.getItem("tvinfo-viewer-id");
     if (!viewerId) {
       viewerId = crypto.randomUUID();
@@ -43,30 +46,37 @@ export function EntityEngagement({
       : fetch("/api/analytics/view", request)
     ).then(async (response) => {
       if (response.ok) {
-        setSummary(await response.json() as EngagementSummary);
+        applyView(await response.json() as EngagementSummary);
         return;
       }
       // Preserve the summary when analytics recording is rejected, without
       // paying for a second request on the normal successful path.
       await fetch(`/api/engagement?type=${entityType}&id=${encodeURIComponent(entityId)}`)
         .then((response) => response.ok ? response.json() : EMPTY)
-        .then(setSummary);
+        .then(applyView);
     }).catch(() => undefined);
-  }, [authPending, entityId, entityType, isConfirmedAnonymous, pathname, publicId]);
+  }, [authPending, entityId, entityType, isConfirmedAnonymous, pathname, publicId, updates]);
 
   async function toggleLike() {
     setPending(true);
-    const response = await fetch("/api/engagement", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ entityType, entityId, publicId }),
-    });
-    if (response.status === 401) {
-      router.push(`/login?callbackUrl=${encodeURIComponent(pathname)}`);
-    } else if (response.ok) {
-      setSummary(await response.json());
+    try {
+      const result = await requestToggleLike(() =>
+        fetch("/api/engagement", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ entityType, entityId, publicId }),
+        }),
+      );
+      if (result.outcome === "unauthorized") {
+        router.push(`/login?callbackUrl=${encodeURIComponent(pathname)}`);
+      } else if (result.outcome === "updated") {
+        updates.applyToggle(result.summary);
+      }
+    } finally {
+      // Always release the button, including when the request rejects or
+      // the response body is not valid JSON, so the user can retry.
+      setPending(false);
     }
-    setPending(false);
   }
 
   return (

@@ -23,29 +23,34 @@ export function PasswordRecoveryForm({ mode }: { mode: "request" | "reset" }) {
     setPending(true);
     setError(null);
     setSuccess(null);
-    if (mode === "request") {
-      const result = await authClient.requestPasswordReset({
-        email: String(formData.get("email") ?? ""),
-        redirectTo: "/reset-password",
-      });
-      if (result.error) setError(result.error.message || "Could not request a password reset.");
-      else setSuccess("If an account exists for that address, a reset link has been sent.");
-    } else {
-      const token = searchParams.get("token") ?? "";
-      const password = String(formData.get("password") ?? "");
-      const confirmation = String(formData.get("confirmation") ?? "");
-      if (!token) setError("This password reset link is missing or invalid.");
-      else if (password !== confirmation) setError("The passwords do not match.");
-      else {
-        const result = await authClient.resetPassword({ newPassword: password, token });
-        if (result.error) setError(result.error.message || "This reset link is invalid or expired.");
+    try {
+      if (mode === "request") {
+        const result = await authClient.requestPasswordReset({
+          email: String(formData.get("email") ?? ""),
+          redirectTo: "/reset-password",
+        });
+        if (result.error) setError(result.error.message || "Could not request a password reset.");
+        else setSuccess("If an account exists for that address, a reset link has been sent.");
+      } else {
+        const token = searchParams.get("token") ?? "";
+        const password = String(formData.get("password") ?? "");
+        const confirmation = String(formData.get("confirmation") ?? "");
+        if (!token) setError("This password reset link is missing or invalid.");
+        else if (password !== confirmation) setError("The passwords do not match.");
         else {
-          setSuccess("Your password has been updated. Redirecting to sign in…");
-          setTimeout(() => router.push("/login"), 1_200);
+          const result = await authClient.resetPassword({ newPassword: password, token });
+          if (result.error) setError(result.error.message || "This reset link is invalid or expired.");
+          else {
+            setSuccess("Your password has been updated. Redirecting to sign in…");
+            setTimeout(() => router.push("/login"), 1_200);
+          }
         }
       }
+    } catch {
+      setError("Could not reach the server. Check your connection and try again.");
+    } finally {
+      setPending(false);
     }
-    setPending(false);
   }
 
   return <div className="w-full max-w-sm space-y-6">

@@ -46,6 +46,7 @@ export async function PeopleBrowse({
     : "connected";
   const minSeries = [0, 1, 2, 3, 5].includes(rawMinSeries) ? rawMinSeries : defaultMinSeries;
 
+  const withPhoto = first(sp.photo) === "yes";
   const result = await listPeople({
     q,
     gender: options.genders.includes(gender ?? "") ? gender : undefined,
@@ -55,7 +56,7 @@ export async function PeopleBrowse({
       ? seriesId
       : undefined,
     minSeries,
-    withPhoto: first(sp.photo) === "yes",
+    withPhoto,
     sort,
     page: 1,
     pageSize: 36,
@@ -67,7 +68,7 @@ export async function PeopleBrowse({
 
       {result.items.length ? (
         <ProgressiveCatalogGrid
-          key={JSON.stringify({ q, gender, country, seriesId, role, minSeries, sort })}
+          key={JSON.stringify({ q, gender, country, seriesId, role, minSeries, withPhoto, sort })}
           kind="person"
           initialItems={result.items}
           initialHasMore={result.page < result.totalPages}

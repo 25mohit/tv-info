@@ -78,6 +78,12 @@ export function AuthForm({ mode }: AuthFormProps) {
   const copy = COPY[mode];
   const callbackURL = searchParams.get("callbackUrl") || "/watchlist";
 
+  function handleNetworkError() {
+    finishAuthAttempt();
+    setError("Could not reach the server. Check your connection and try again.");
+    setPending(false);
+  }
+
   async function handleCredentials(formData: FormData) {
     if (mode === "register" && !acceptedTerms) {
       setError("Please accept the Terms and Privacy Policy to continue.");
@@ -89,15 +95,21 @@ export function AuthForm({ mode }: AuthFormProps) {
     markUnknown();
     const email = String(formData.get("email") ?? "");
     const password = String(formData.get("password") ?? "");
-    const result =
-      mode === "login"
-        ? await signIn.email({ email, password })
-        : await signUp.email({
-            email,
-            password,
-            name: String(formData.get("name") ?? ""),
-            callbackURL,
-          });
+    let result;
+    try {
+      result =
+        mode === "login"
+          ? await signIn.email({ email, password })
+          : await signUp.email({
+              email,
+              password,
+              name: String(formData.get("name") ?? ""),
+              callbackURL,
+            });
+    } catch {
+      handleNetworkError();
+      return;
+    }
 
     if (result.error) {
       finishAuthAttempt();
@@ -144,14 +156,18 @@ export function AuthForm({ mode }: AuthFormProps) {
           setPending(true);
           setError(null);
           markUnknown();
-          const result = await signIn.social({ provider: "google", callbackURL });
-          if (result?.error) {
-            finishAuthAttempt();
-            setError(
-              result.error.message ||
-                "Google sign-in is not configured for this environment.",
-            );
-            setPending(false);
+          try {
+            const result = await signIn.social({ provider: "google", callbackURL });
+            if (result?.error) {
+              finishAuthAttempt();
+              setError(
+                result.error.message ||
+                  "Google sign-in is not configured for this environment.",
+              );
+              setPending(false);
+            }
+          } catch {
+            handleNetworkError();
           }
         }}
       >

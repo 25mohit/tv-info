@@ -8,10 +8,12 @@ import type { ScheduleEntry } from "@/lib/data/types";
 import { seriesUrl } from "@/lib/entity-url";
 
 function ScheduleCard({ entry, showDate }: { entry: ScheduleEntry; showDate?: boolean }) {
-  const date = new Date(entry.airstamp);
-  const when = new Intl.DateTimeFormat("en-IN", showDate
-    ? { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }
-    : { hour: "numeric", minute: "2-digit" }).format(date);
+  const date = typeof entry.airstamp === "string" ? new Date(entry.airstamp) : null;
+  const when = date && Number.isFinite(date.getTime())
+    ? new Intl.DateTimeFormat("en-IN", showDate
+      ? { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }
+      : { hour: "numeric", minute: "2-digit" }).format(date)
+    : "Time unavailable";
   return (
     <Link
       href={seriesUrl({ slug: entry.seriesSlug, publicId: entry.seriesPublicId })}

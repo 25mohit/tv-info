@@ -22,6 +22,14 @@ Use Node.js 22 and npm. Run `npm ci`, then `npm test`, `npm run lint`, `npm run 
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for setup and review guidance.
 
+## Contributors
+
+Thank you to everyone who has contributed to this project!
+
+[![GitHub contributors](https://contrib.rocks/image?repo=25mohit/tv-info)](https://github.com/25mohit/tv-info/graphs/contributors)
+
+Want to contribute? See [open issues](https://github.com/25mohit/tv-info/issues) and [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## Runtime architecture
 
 - Pages and server components call `src/lib/data/index.ts`, which uses the

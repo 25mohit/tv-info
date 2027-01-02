@@ -2,14 +2,22 @@ import type { SearchResults } from "@/lib/data/types";
 
 export const EMPTY_SEARCH_RESULTS: SearchResults = { series: [], people: [], movies: [] };
 
+/** A preview is only for input that has not been committed or queued for navigation. */
+export function uncommittedSearchQuery(value: string, committed: string, committing: string | null) {
+  const query = value.trim();
+  return query.length >= 2 && query !== committed.trim() && query !== committing ? query : "";
+}
+
 export type SearchLifecycleState = {
   loading: boolean;
   results: SearchResults;
+  error?: true;
 };
 
 type SearchLifecycleOptions = {
   fetcher?: typeof fetch;
   debounceMs?: number;
+  requestPath?: (query: string) => string;
   onStateChange: (state: SearchLifecycleState) => void;
 };
 
@@ -36,16 +44,18 @@ export class SearchLifecycle {
     this.timer = setTimeout(async () => {
       try {
         const fetcher = this.options.fetcher ?? fetch;
-        const response = await fetcher(`/api/search?q=${encodeURIComponent(query)}&external=1`, {
+        const path = this.options.requestPath?.(query) ?? `/api/search?q=${encodeURIComponent(query)}&external=1`;
+        const response = await fetcher(path, {
           signal: controller.signal,
         });
-        const results = response.ok ? await response.json() as SearchResults : EMPTY_SEARCH_RESULTS;
+        if (!response.ok) throw new Error("Search request failed");
+        const results = await response.json() as SearchResults;
         if (!controller.signal.aborted) {
           this.options.onStateChange({ loading: false, results });
         }
       } catch {
         if (!controller.signal.aborted) {
-          this.options.onStateChange({ loading: false, results: EMPTY_SEARCH_RESULTS });
+          this.options.onStateChange({ loading: false, results: EMPTY_SEARCH_RESULTS, error: true });
         }
       }
     }, this.debounceMs);

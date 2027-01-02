@@ -8,17 +8,17 @@ import { signOut } from "@/lib/auth-client";
 export function useAccountSignOut() {
   const { markAnonymous } = useAuthState();
   const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState<string | null>(null);
 
   async function handleSignOut() {
     if (signingOut) return;
     setSigningOut(true);
+    setSignOutError(null);
     try {
       const result = await signOut();
-      if (result.error) {
-        setSigningOut(false);
-        return;
-      }
+      if (result.error) throw new Error("Sign-out failed");
     } catch {
+      setSignOutError("Could not sign out. Your session may still be active. Please try again.");
       setSigningOut(false);
       return;
     }
@@ -28,5 +28,5 @@ export function useAccountSignOut() {
     window.location.replace("/");
   }
 
-  return { signingOut, handleSignOut };
+  return { signingOut, signOutError, handleSignOut };
 }

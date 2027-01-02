@@ -36,19 +36,18 @@ function WatchlistRow({ entry }: { entry: WatchlistEntry }) {
 
   return (
     <li className="flex items-center gap-4 py-3">
-      <Link href={href} className="shrink-0">
+      <Link
+        href={href}
+        aria-label={entry.title}
+        className="flex min-w-0 flex-1 items-center gap-4 font-medium leading-snug hover:text-primary"
+      >
         <PosterImage
           src={entry.posterUrl}
           alt={`${entry.title} poster`}
           sizes="56px"
-          className="w-14"
+          className="w-14 shrink-0"
         />
-      </Link>
-      <Link
-        href={href}
-        className="min-w-0 flex-1 font-medium leading-snug hover:text-primary"
-      >
-        {entry.title}
+        <span className="min-w-0">{entry.title}</span>
       </Link>
       <Select
         value={entry.status}
