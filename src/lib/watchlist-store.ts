@@ -17,6 +17,8 @@ type StorageLike = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 type FetchLike = typeof fetch;
 
 type Mutation = {
+  key: string;
+  kind: "add" | "status" | "remove";
   identity: string;
   before: WatchlistEntry | undefined;
   beforeIndex: number;
@@ -24,6 +26,8 @@ type Mutation = {
   previous?: Mutation;
   result?: boolean;
 };
+
+type SyncView = Map<string, Mutation[]>;
 
 export const GUEST_WATCHLIST_KEY = "tvinfo.watchlist.v1";
 export const accountWatchlistKey = (userId: string) =>
@@ -75,6 +79,7 @@ export class WatchlistStore {
   private activeSync: { activation: number; promise: Promise<boolean> } | null = null;
   private readonly cache = new Map<string, WatchlistEntry[]>();
   private readonly mutations = new Map<string, Mutation>();
+  private readonly syncViews = new Map<string, SyncView>();
   private readonly listeners = new Set<() => void>();
 
   constructor(
@@ -134,7 +139,68 @@ export class WatchlistStore {
     this.writeKey(GUEST_WATCHLIST_KEY, remaining);
   }
 
-  private async syncAccount(userId: string): Promise<boolean> {
+  private resetSyncView(key: string, view: SyncView) {
+    view.clear();
+    // An edit can already be pending when a GET starts.
+    for (const mutation of this.mutations.values()) {
+      if (mutation.key !== key) continue;
+      const chain: Mutation[] = [];
+      for (let item: Mutation | undefined = mutation; item; item = item.previous) {
+        // A success before this GET is part of the server baseline, not its overlay.
+        if (item.result === true) break;
+        chain.unshift(item);
+      }
+      view.set(mutation.identity, chain);
+    }
+  }
+
+  private openSyncView(key: string): SyncView {
+    const view: SyncView = new Map();
+    this.resetSyncView(key, view);
+    this.syncViews.set(key, view);
+    return view;
+  }
+
+  private writeSyncedKey(key: string, view: SyncView, serverEntries: WatchlistEntry[]) {
+    // A later activation of the same account has its own GET and journal.
+    if (this.syncViews.get(key) !== view) return;
+    const overlay = new Map<string, WatchlistEntry | undefined>();
+    for (const [identity, history] of view) {
+      const serverIndex = serverEntries.findIndex((entry) => watchlistIdentity(entry) === identity);
+      let value: WatchlistEntry | undefined = serverEntries[serverIndex];
+      let predecessor: Mutation | undefined;
+      // Replay in request order from this GET's authoritative baseline. Cache
+      // snapshots captured between operations can come from a stale other tab.
+      // A status edit changes only status, an add supplies its own entry, and
+      // a removal is a tombstone. Failed operations do not advance the value.
+      for (const mutation of history) {
+        mutation.before = value;
+        mutation.beforeIndex = serverIndex < 0 ? serverEntries.length : serverIndex;
+        // Rebuild links even when a storage event broke the original chain.
+        // The first entry in this read window has no earlier local predecessor.
+        mutation.previous = predecessor;
+        if (mutation.kind === "status" && value && mutation.optimistic) {
+          mutation.optimistic = { ...value, status: mutation.optimistic.status };
+        }
+        if (mutation.result === false) continue;
+        value = mutation.optimistic;
+        predecessor = mutation;
+      }
+      if (predecessor) overlay.set(identity, value);
+    }
+    const serverIds = new Set(serverEntries.map(watchlistIdentity));
+    const entries = serverEntries.flatMap((entry) => {
+      const identity = watchlistIdentity(entry);
+      const replacement = overlay.has(identity) ? overlay.get(identity) : entry;
+      return replacement ? [replacement] : [];
+    });
+    for (const [identity, replacement] of overlay) {
+      if (!serverIds.has(identity) && replacement) entries.push(replacement);
+    }
+    this.writeKey(key, entries);
+  }
+
+  private async syncAccount(userId: string, key: string, view: SyncView): Promise<boolean> {
     const guestSnapshot = [...this.readKey(GUEST_WATCHLIST_KEY)];
     const initialResponse = await this.request(userId, "/api/watchlist");
     if (!initialResponse?.ok) return false;
@@ -143,9 +209,17 @@ export class WatchlistStore {
     if (!Array.isArray(initialPayload.entries)) return false;
     let serverEntries = initialPayload.entries;
     const serverIds = new Set(serverEntries.map(watchlistIdentity));
-    const newGuestEntries = guestSnapshot.filter((entry) => !serverIds.has(watchlistIdentity(entry)));
+    const newGuestEntries = guestSnapshot.filter((entry) => {
+      const identity = watchlistIdentity(entry);
+      const latest = view.get(identity)?.slice().reverse().find((mutation) => mutation.result !== false);
+      // A completed local removal must not be reinserted by a late initial GET
+      // even if a storage event has since reintroduced it into the cache.
+      return !serverIds.has(identity) && !(latest?.kind === "remove" && latest.result === true);
+    });
 
     if (newGuestEntries.length) {
+      // A GET from an obsolete activation must not start a new guest write.
+      if (this.activeUserId !== userId || this.syncViews.get(key) !== view) return false;
       const mergeResponse = await this.request(userId, "/api/watchlist?merge=guest", {
         method: "POST",
         body: JSON.stringify({ entries: newGuestEntries }),
@@ -156,11 +230,14 @@ export class WatchlistStore {
       // Clear only the unchanged guest snapshot now so a logout between this
       // response and the confirmation GET cannot later upload it to another
       // account. Keep a scoped provisional copy if that GET is interrupted.
-      this.writeKey(accountWatchlistKey(userId), [...serverEntries, ...newGuestEntries]);
+      this.writeSyncedKey(key, view, [...serverEntries, ...newGuestEntries]);
       this.clearMergedGuestSnapshot(guestSnapshot);
 
       // Refetch after the insert-only merge so concurrent server changes remain
       // authoritative and are never replaced by a stale browser snapshot.
+      // The new GET supersedes successful edits that settled before it began.
+      // Only edits pending at its start or begun during it need the overlay.
+      this.resetSyncView(key, view);
       const finalResponse = await this.request(userId, "/api/watchlist");
       if (!finalResponse?.ok) return false;
       const finalPayload = (await finalResponse.json()) as { entries?: WatchlistEntry[] };
@@ -168,8 +245,10 @@ export class WatchlistStore {
       serverEntries = finalPayload.entries;
     }
 
-    this.writeKey(accountWatchlistKey(userId), serverEntries);
-    if (!newGuestEntries.length) this.clearMergedGuestSnapshot(guestSnapshot);
+    this.writeSyncedKey(key, view, serverEntries);
+    if (!newGuestEntries.length && this.activeUserId === userId && this.syncViews.get(key) === view) {
+      this.clearMergedGuestSnapshot(guestSnapshot);
+    }
     return true;
   }
 
@@ -203,13 +282,16 @@ export class WatchlistStore {
     if (this.activeSync?.activation === this.activation) return this.activeSync.promise;
 
     const activation = this.activation;
-    const promise = this.syncAccount(userId).then((success) => {
+    const key = this.key(userId);
+    const view = this.openSyncView(key);
+    const promise = this.syncAccount(userId, key, view).then((success) => {
       if (success && this.activation === activation && this.activeUserId === userId) {
         this.syncedActivation = activation;
       }
       return success;
     }).finally(() => {
       if (this.activeSync?.activation === activation) this.activeSync = null;
+      if (this.syncViews.get(key) === view) this.syncViews.delete(key);
     });
     this.activeSync = { activation, promise };
     return promise;
@@ -225,7 +307,7 @@ export class WatchlistStore {
     const entry = normalizedEntry({ ...series, status, addedAt: Date.now() });
     if (!entry) return;
     const identity = watchlistIdentity(entry);
-    const mutation = userId ? this.beginMutation(key, identity, previous, entry) : undefined;
+    const mutation = userId ? this.beginMutation(key, identity, previous, entry, "add") : undefined;
     this.writeKey(key, [...previous.filter((item) => watchlistIdentity(item) !== identity), entry]);
     if (userId && mutation) void this.persistOrRollback(userId, key, mutation, "/api/watchlist", {
       method: "POST",
@@ -240,7 +322,7 @@ export class WatchlistStore {
     const identity = `${entityType}:${entityId}`;
     const next = previous.map((entry) => watchlistIdentity(entry) === identity ? { ...entry, status } : entry);
     const optimistic = next.find((entry) => watchlistIdentity(entry) === identity);
-    const mutation = userId && optimistic ? this.beginMutation(key, identity, previous, optimistic) : undefined;
+    const mutation = userId && optimistic ? this.beginMutation(key, identity, previous, optimistic, "status") : undefined;
     this.writeKey(key, next);
     if (userId && mutation) void this.persistOrRollback(userId, key, mutation, "/api/watchlist", {
       method: "PATCH",
@@ -253,7 +335,7 @@ export class WatchlistStore {
     const key = this.key(userId);
     const previous = this.readKey(key);
     const identity = `${entityType}:${entityId}`;
-    const mutation = userId ? this.beginMutation(key, identity, previous, undefined) : undefined;
+    const mutation = userId ? this.beginMutation(key, identity, previous, undefined, "remove") : undefined;
     this.writeKey(key, previous.filter((entry) => watchlistIdentity(entry) !== identity));
     if (userId && mutation) void this.persistOrRollback(
       userId, key, mutation,
@@ -275,18 +357,29 @@ export class WatchlistStore {
     identity: string,
     entries: WatchlistEntry[],
     optimistic: WatchlistEntry | undefined,
+    kind: Mutation["kind"],
   ) {
     const mutationKey = this.mutationKey(key, identity);
     const beforeIndex = entries.findIndex((entry) => watchlistIdentity(entry) === identity);
-    const before = entries[beforeIndex];
+    const view = this.syncViews.get(key);
     const prior = this.mutations.get(mutationKey);
+    const journalPredecessor = view?.get(identity)?.slice().reverse().find((item) => item.result !== false);
+    const cachedBefore = entries[beforeIndex];
     const mutation: Mutation = {
-      identity, before, beforeIndex, optimistic,
-      // A newer request for this identity supersedes earlier ones. Keep the
-      // chain until it settles so two failures can restore the last valid value.
-      previous: prior && this.matchesOptimistic(before, prior.optimistic) ? prior : undefined,
+      key, kind, identity, beforeIndex, optimistic,
+      // A pending sync keeps earlier successful operations in its journal.
+      // A stale storage event must not replace their rollback value before
+      // the GET arrives, including an intentional removal tombstone.
+      before: journalPredecessor ? journalPredecessor.optimistic : cachedBefore,
+      // Outside sync keep the existing optimistic-match protection.
+      previous: journalPredecessor ?? (prior && this.matchesOptimistic(cachedBefore, prior.optimistic) ? prior : undefined),
     };
     this.mutations.set(mutationKey, mutation);
+    if (view) {
+      const journal = view.get(identity) ?? [];
+      journal.push(mutation);
+      view.set(identity, journal);
+    }
     return mutation;
   }
 
