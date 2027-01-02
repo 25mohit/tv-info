@@ -164,7 +164,6 @@ export class WatchlistStore {
   private writeSyncedKey(key: string, view: SyncView, serverEntries: WatchlistEntry[]) {
     // A later activation of the same account has its own GET and journal.
     if (this.syncViews.get(key) !== view) return;
-    const current = this.readKey(key);
     const overlay = new Map<string, WatchlistEntry | undefined>();
     for (const [identity, history] of view) {
       const active = history.filter((mutation) => mutation.result !== false);
@@ -176,24 +175,29 @@ export class WatchlistStore {
       }
       const serverIndex = serverEntries.findIndex((entry) => watchlistIdentity(entry) === identity);
       const fromServer = serverEntries[serverIndex];
-      const local = current.find((entry) => watchlistIdentity(entry) === identity);
+      // Use the latest non-failed journal operation, not the cache: a storage
+      // event from another tab can replace the optimistic entry or removal.
+      const latest = active[active.length - 1];
+      // Status edits and removals do not change server-owned metadata. Refresh
+      // rollback snapshots even for an entry currently hidden by a removal.
+      const serverMetadata = !!fromServer && active.every((mutation) => mutation.kind !== "add");
       // A failed pending operation rolls back to the received server snapshot,
       // unless a previous successful local operation already sets its baseline.
       let hasSuccess = false;
-      const statusOnly = !!fromServer && !!local && active.every((mutation) => mutation.kind === "status");
       for (const mutation of history) {
         if (!mutation.previous && !hasSuccess && mutation.result !== true) {
           mutation.before = fromServer;
           mutation.beforeIndex = serverIndex < 0 ? serverEntries.length : serverIndex;
-        } else if (statusOnly && mutation.before) {
+        } else if (serverMetadata && mutation.before) {
           mutation.before = { ...fromServer, status: mutation.before.status };
+          mutation.beforeIndex = serverIndex;
         }
-        if (statusOnly && mutation.optimistic) {
+        if (serverMetadata && mutation.optimistic) {
           mutation.optimistic = { ...fromServer, status: mutation.optimistic.status };
         }
         if (mutation.result === true) hasSuccess = true;
       }
-      overlay.set(identity, statusOnly ? { ...fromServer, status: local.status } : local);
+      overlay.set(identity, latest.optimistic);
     }
     const serverIds = new Set(serverEntries.map(watchlistIdentity));
     const entries = serverEntries.flatMap((entry) => {
@@ -201,9 +205,7 @@ export class WatchlistStore {
       const replacement = overlay.has(identity) ? overlay.get(identity) : entry;
       return replacement ? [replacement] : [];
     });
-    for (const entry of current) {
-      const identity = watchlistIdentity(entry);
-      const replacement = overlay.get(identity);
+    for (const [identity, replacement] of overlay) {
       if (!serverIds.has(identity) && replacement) entries.push(replacement);
     }
     this.writeKey(key, entries);
@@ -218,12 +220,12 @@ export class WatchlistStore {
     if (!Array.isArray(initialPayload.entries)) return false;
     let serverEntries = initialPayload.entries;
     const serverIds = new Set(serverEntries.map(watchlistIdentity));
-    const currentIds = new Set(this.readKey(key).map(watchlistIdentity));
     const newGuestEntries = guestSnapshot.filter((entry) => {
       const identity = watchlistIdentity(entry);
-      const latestSuccess = view.get(identity)?.slice().reverse().find((mutation) => mutation.result === true);
-      // A completed local removal must not be reinserted by a late initial GET.
-      return !serverIds.has(identity) && !(latestSuccess?.kind === "remove" && !currentIds.has(identity));
+      const latest = view.get(identity)?.slice().reverse().find((mutation) => mutation.result !== false);
+      // A completed local removal must not be reinserted by a late initial GET
+      // even if a storage event has since reintroduced it into the cache.
+      return !serverIds.has(identity) && !(latest?.kind === "remove" && latest.result === true);
     });
 
     if (newGuestEntries.length) {

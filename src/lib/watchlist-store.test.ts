@@ -550,3 +550,101 @@ test("a pending successor after an earlier settled success rolls back to the con
   await flushResponses();
   assertAccountSnapshot(store, storage, "accountA", [["series:a", "watching"], ["series:guest", "planned"]]);
 });
+
+for (const method of ["POST", "PATCH", "DELETE"] as const) {
+  test(`a stale storage event cannot undo a successful ${method} during account sync`, async () => {
+    const storage = new MemoryStorage();
+    const key = accountWatchlistKey("accountA");
+    storage.setItem(key, JSON.stringify([entry("a"), entry("b")]));
+    const api = lateSyncApi();
+    const store = new WatchlistStore(storage, api.fetcher);
+    const syncing = store.setActiveUser("accountA");
+    if (method === "POST") store.add({ seriesId: "c", slug: "c", title: "C" });
+    if (method === "PATCH") store.setStatus("a", "completed");
+    if (method === "DELETE") store.remove("a");
+    api.writes[0].respond(true);
+    await flushResponses();
+    // A different tab wrote an unrelated entry from its stale whole-list cache.
+    storage.setItem(key, JSON.stringify([entry("a"), entry("b"), entry("remote")]));
+    store.handleStorageChange(key);
+    // The server includes the unrelated tab's edit. For DELETE it even already
+    // excludes the removed identity; the stale browser cache must not add it.
+    api.reads[0].respond([
+      ...(method === "DELETE" ? [] : [entry("a")]),
+      entry("b", "watching"), entry("remote"),
+    ]);
+    await syncing;
+    assertAccountSnapshot(store, storage, "accountA", [
+      ...(method === "DELETE" ? [] : [["series:a", method === "PATCH" ? "completed" : "planned"]]),
+      ["series:b", "watching"], ["series:remote", "planned"],
+      ...(method === "POST" ? [["series:c", "planned"]] : []),
+    ]);
+  });
+}
+
+test("a pending DELETE remains a tombstone despite a stale storage event and restores server fields on failure", async () => {
+  const storage = new MemoryStorage();
+  const key = accountWatchlistKey("accountA");
+  storage.setItem(key, JSON.stringify([entry("a"), entry("b")]));
+  const api = lateSyncApi();
+  const store = new WatchlistStore(storage, api.fetcher);
+  const syncing = store.setActiveUser("accountA");
+  store.remove("a");
+  storage.setItem(key, JSON.stringify([entry("a"), entry("b"), entry("remote")]));
+  store.handleStorageChange(key);
+  const serverA = { ...entry("a", "watching"), title: "New title", slug: "new-slug", posterUrl: "/new.jpg", publicId: "public-a" };
+  api.reads[0].respond([serverA, entry("b"), entry("remote")]);
+  await syncing;
+  assertAccountSnapshot(store, storage, "accountA", [["series:b", "planned"], ["series:remote", "planned"]]);
+  api.writes[0].respond(false);
+  await flushResponses();
+  assertAccountSnapshot(store, storage, "accountA", [["series:a", "watching"], ["series:b", "planned"], ["series:remote", "planned"]]);
+  assert.deepEqual(store.getSnapshot()[0], serverA);
+  assert.deepEqual(JSON.parse(storage.getItem(key) ?? "[]")[0], serverA);
+});
+
+test("a failed DELETE after a successful PATCH restores new server metadata and the local status", async () => {
+  const storage = new MemoryStorage();
+  const key = accountWatchlistKey("accountA");
+  storage.setItem(key, JSON.stringify([{ ...entry("a"), title: "Old title", slug: "old-slug", posterUrl: "/old.jpg" }, entry("b")]));
+  const api = lateSyncApi();
+  const store = new WatchlistStore(storage, api.fetcher);
+  const syncing = store.setActiveUser("accountA");
+  store.setStatus("a", "completed");
+  api.writes[0].respond(true);
+  await flushResponses();
+  store.remove("a");
+  const serverA = { ...entry("a"), title: "New title", slug: "new-slug", posterUrl: "/new.jpg", publicId: "public-a" };
+  api.reads[0].respond([serverA, entry("b"), entry("remote")]);
+  await syncing;
+  assertAccountSnapshot(store, storage, "accountA", [["series:b", "planned"], ["series:remote", "planned"]]);
+  api.writes[1].respond(false);
+  await flushResponses();
+  const expected = { ...serverA, status: "completed" };
+  assertAccountSnapshot(store, storage, "accountA", [["series:a", "completed"], ["series:b", "planned"], ["series:remote", "planned"]]);
+  assert.deepEqual(store.getSnapshot()[0], expected);
+  assert.deepEqual(JSON.parse(storage.getItem(key) ?? "[]")[0], expected);
+});
+
+test("a stale storage event cannot reinsert a locally removed guest entry during merge", async () => {
+  const storage = new MemoryStorage();
+  const key = accountWatchlistKey("accountA");
+  storage.setItem(key, JSON.stringify([entry("a"), entry("b")]));
+  storage.setItem(GUEST_WATCHLIST_KEY, JSON.stringify([entry("a"), entry("guest")]));
+  const api = lateSyncApi();
+  const store = new WatchlistStore(storage, api.fetcher);
+  const syncing = store.setActiveUser("accountA");
+  store.remove("a");
+  api.writes[0].respond(true);
+  await flushResponses();
+  storage.setItem(key, JSON.stringify([entry("a"), entry("b"), entry("remote")]));
+  store.handleStorageChange(key);
+  api.reads[0].respond([entry("b"), entry("remote")]);
+  await flushResponses();
+  assert.deepEqual(snapshotEntries((api.writes[1].body as { entries: WatchlistEntry[] }).entries), [["series:guest", "planned"]]);
+  api.writes[1].respond(true);
+  await flushResponses();
+  api.reads[1].respond([entry("b"), entry("remote"), entry("guest")]);
+  await syncing;
+  assertAccountSnapshot(store, storage, "accountA", [["series:b", "planned"], ["series:remote", "planned"], ["series:guest", "planned"]]);
+});
